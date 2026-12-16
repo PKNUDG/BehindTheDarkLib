@@ -92,6 +92,17 @@ local GAME_REGISTRY: {{
         end,
         script = "GloryBound/lobby.luau",
     },
+    -- ─── Clean the Magic Library : Lobby ─────────────────────────
+    {
+        name   = "Clean the Magic Library (Lobby)",
+        detect = function()
+            return hasRS("Network")
+                and hasRSDeep("States", "Pads")
+                and hasRSDeep("States", "Match")
+                and not hasRSDeep("States", "Library")
+        end,
+        script = "CleanMagicLibrary/lobby.luau",
+    },
     -- ─── Clean the Magic Library : In-Match ─────────────────────
     {
         name   = "Clean the Magic Library (In-Match)",
