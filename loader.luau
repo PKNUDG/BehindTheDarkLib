@@ -102,6 +102,14 @@ local GAME_REGISTRY: {{
         end,
         script = "CleanMagicLibrary/in-match.luau",
     },
+    -- ─── Thai Song Guess (ทายเพลงไทย) ───────────────────────────
+    {
+        name   = "Thai Song Guess",
+        detect = function()
+            return game.PlaceId == 98034162219056 or hasRS("SongGuess")
+        end,
+        script = "ThaiSongGuess/main.luau",
+    },
 }
 
 -- ============================================================
