@@ -110,6 +110,15 @@ local GAME_REGISTRY: {{
         end,
         script = "ThaiSongGuess/main.luau",
     },
+    -- ─── Rarest Thai Word ────────────────────────────────────────
+    {
+        name   = "Rarest Thai Word",
+        detect = function()
+            return game.PlaceId == 119866158411639
+                or (hasRS("ChairSkins") and hasRSDeep("Shared", "ThaiText"))
+        end,
+        script = "RarestThaiWord/main.luau",
+    },
 }
 
 -- ============================================================
