@@ -119,6 +119,15 @@ local GAME_REGISTRY: {{
         end,
         script = "RarestThaiWord/main.luau",
     },
+    -- ─── Thai Letters Battle ─────────────────────────────────────
+    {
+        name   = "Thai Letters Battle",
+        detect = function()
+            return game.PlaceId == 126700219837221
+                or (hasRSDeep("Remotes", "MatchInput") and hasRSDeep("Shared", "ThaiText"))
+        end,
+        script = "ThaiLettersBattle/main.luau",
+    },
 }
 
 -- ============================================================
