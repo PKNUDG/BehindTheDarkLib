@@ -113,6 +113,32 @@ local GAME_REGISTRY: {{
         end,
         script = "CleanMagicLibrary/in-match.luau",
     },
+    -- ─── Thai Song Guess (ทายเพลงไทย) ───────────────────────────
+    {
+        name   = "Thai Song Guess",
+        detect = function()
+            return game.PlaceId == 98034162219056 or hasRS("SongGuess")
+        end,
+        script = "ThaiSongGuess/main.luau",
+    },
+    -- ─── Rarest Thai Word ────────────────────────────────────────
+    {
+        name   = "Rarest Thai Word",
+        detect = function()
+            return game.PlaceId == 119866158411639
+                or (hasRS("ChairSkins") and hasRSDeep("Shared", "ThaiText"))
+        end,
+        script = "RarestThaiWord/main.luau",
+    },
+    -- ─── Thai Letters Battle ─────────────────────────────────────
+    {
+        name   = "Thai Letters Battle",
+        detect = function()
+            return game.PlaceId == 126700219837221
+                or (hasRSDeep("Remotes", "MatchInput") and hasRSDeep("Shared", "ThaiText"))
+        end,
+        script = "ThaiLettersBattle/main.luau",
+    },
 }
 
 -- ============================================================
