@@ -139,6 +139,16 @@ local GAME_REGISTRY: {{
         end,
         script = "ThaiLettersBattle/main.luau",
     },
+    -- ─── Native Southerner (คนใต้) ───────────────────────────────
+    {
+        name   = "Native Southerner",
+        detect = function()
+            return workspace:FindFirstChild("OrchardFruit") ~= nil
+                or workspace:FindFirstChild("OrchardOwners") ~= nil
+                or workspace:FindFirstChild("OrchardDropped") ~= nil
+        end,
+        script = "NativeSoutherner/main.luau",
+    },
 }
 
 -- ============================================================
