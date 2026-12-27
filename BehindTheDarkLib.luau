@@ -888,14 +888,14 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     mainView.Parent = card
     self.MainView = mainView
 
-    local function createColumnTray(pos: UDim2, size: UDim2)
+    local function createColumnTray(pos: UDim2, size: UDim2, customParent: Instance?)
         local trayRim = Instance.new("Frame")
         trayRim.Size = size
         trayRim.Position = pos
         trayRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
         trayRim.BorderSizePixel = 0
         trayRim.ZIndex = 3
-        trayRim.Parent = mainView
+        trayRim.Parent = customParent or mainView
         Instance.new("UICorner", trayRim).CornerRadius = UDim.new(0, 20)
         
         local trayOuterBlack = Instance.new("UIStroke")
@@ -920,14 +920,22 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         container.BackgroundTransparency = 1
         container.ZIndex = 4
         container.Parent = trayInner
-        return container
+        return container, trayRim
     end
 
-    self.LeftColumn = createColumnTray(UDim2.fromOffset(14, 0), UDim2.new(0.5, -20, 1, -12))
-    self.RightColumn = createColumnTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 1, -12))
+    local leftContainer, leftRim = createColumnTray(UDim2.fromOffset(14, 0), UDim2.new(0.5, -20, 1, -12))
+    local rightContainer, rightRim = createColumnTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 1, -12))
+    self.LeftColumn = leftContainer
+    self.RightColumn = rightContainer
+    self._defaultTrays = { leftRim, rightRim }
+    self._createColumnTray = createColumnTray
+    self._tabs = {}
+    self._activeTab = nil
+    self._tabBar = nil
 
-    function self.CreateSubTray(_, pos: UDim2, size: UDim2)
-        return createColumnTray(pos, size)
+    function self.CreateSubTray(_, pos: UDim2, size: UDim2, customParent: Instance?)
+        local c = createColumnTray(pos, size, customParent)
+        return c
     end
 
     -- ========================================================
@@ -1310,6 +1318,173 @@ function Library:GetColumn(side: string): Frame
     if side == "Left" then return self.LeftColumn
     elseif side == "Right" then return self.RightColumn
     else return self.LeftColumn end
+end
+
+function Library:SelectTab(nameOrTab: any)
+    if not self._tabs then return end
+    local target = nil
+    for _, tab in ipairs(self._tabs) do
+        if tab == nameOrTab or tab.Name == nameOrTab then
+            target = tab
+            break
+        end
+    end
+    if not target then return end
+
+    self._activeTab = target
+    for _, tab in ipairs(self._tabs) do
+        local isSel = (tab == target)
+        tab.Page.Visible = isSel
+        if tab._setSelectedVisual then
+            tab._setSelectedVisual(isSel)
+        end
+    end
+end
+
+function Library:CreateTab(name: string)
+    if not self._tabBar then
+        for _, tray in ipairs(self._defaultTrays or {}) do
+            tray.Visible = false
+        end
+        self.MainView.Position = UDim2.fromOffset(0, 108)
+        self.MainView.Size = UDim2.new(1, 0, 1, -108)
+
+        local tabBar = Instance.new("ScrollingFrame")
+        tabBar.Name = "TabBar"
+        tabBar.Size = UDim2.new(1, -28, 0, 40)
+        tabBar.Position = UDim2.fromOffset(14, 62)
+        tabBar.BackgroundTransparency = 1
+        tabBar.BorderSizePixel = 0
+        tabBar.ScrollBarThickness = 0
+        tabBar.ScrollingDirection = Enum.ScrollingDirection.X
+        tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+        tabBar.CanvasSize = UDim2.fromOffset(0, 0)
+        tabBar.ZIndex = 10
+        tabBar.Parent = self.CardInner
+
+        local list = Instance.new("UIListLayout")
+        list.FillDirection = Enum.FillDirection.Horizontal
+        list.VerticalAlignment = Enum.VerticalAlignment.Center
+        list.Padding = UDim.new(0, 8)
+        list.Parent = tabBar
+
+        local pad = Instance.new("UIPadding")
+        pad.PaddingLeft = UDim.new(0, 2)
+        pad.PaddingRight = UDim.new(0, 2)
+        pad.Parent = tabBar
+
+        self._tabBar = tabBar
+    end
+
+    local btnWidth = math.max(82, #name * 9 + 28)
+
+    local tabShadow = Instance.new("Frame")
+    tabShadow.Name = "TabBtn_" .. name
+    tabShadow.Size = UDim2.fromOffset(btnWidth, 34)
+    tabShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
+    tabShadow.BorderSizePixel = 0
+    tabShadow.ZIndex = 11
+    tabShadow.Parent = self._tabBar
+    Instance.new("UICorner", tabShadow).CornerRadius = UDim.new(0, 12)
+
+    local tabRim = Instance.new("Frame")
+    tabRim.Size = UDim2.new(1, 0, 0, 31)
+    tabRim.Position = UDim2.fromOffset(0, 0)
+    tabRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
+    tabRim.BorderSizePixel = 0
+    tabRim.ZIndex = 12
+    tabRim.Parent = tabShadow
+    Instance.new("UICorner", tabRim).CornerRadius = UDim.new(0, 12)
+
+    local tabStroke = Instance.new("UIStroke")
+    tabStroke.Parent = tabRim
+    tabStroke.Thickness = 2.5
+    tabStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local tabBtn = Instance.new("TextButton")
+    tabBtn.Size = UDim2.new(1, -4, 1, -4)
+    tabBtn.Position = UDim2.fromOffset(2, 2)
+    tabBtn.BackgroundColor3 = Color3.fromRGB(62, 24, 98)
+    tabBtn.BorderSizePixel = 0
+    tabBtn.AutoButtonColor = false
+    tabBtn.Text = ""
+    tabBtn.ClipsDescendants = true
+    tabBtn.ZIndex = 13
+    tabBtn.Parent = tabRim
+    Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 10)
+
+    local tabLbl = Instance.new("TextLabel")
+    tabLbl.Size = UDim2.fromScale(1, 1)
+    tabLbl.BackgroundTransparency = 1
+    tabLbl.Text = name
+    tabLbl.TextColor3 = Color3.fromRGB(220, 200, 245)
+    tabLbl.TextSize = 13
+    tabLbl.Font = Enum.Font.FredokaOne
+    tabLbl.ZIndex = 14
+    tabLbl.Parent = tabBtn
+    local tls = Instance.new("UIStroke")
+    tls.Parent = tabLbl
+    tls.Thickness = 2.4
+    tls.Color = Color3.fromRGB(22, 5, 36)
+
+    Library.AttachInteractiveEffects(tabBtn, tabShadow)
+
+    local tabPage = Instance.new("Frame")
+    tabPage.Name = "TabPage_" .. name
+    tabPage.Size = UDim2.fromScale(1, 1)
+    tabPage.BackgroundTransparency = 1
+    tabPage.Visible = false
+    tabPage.ZIndex = 3
+    tabPage.Parent = self.MainView
+
+    local leftCol = self._createColumnTray(UDim2.fromOffset(14, 0), UDim2.new(0.5, -20, 1, -12), tabPage)
+    local rightCol = self._createColumnTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 1, -12), tabPage)
+
+    local libSelf = self
+    local tabObj = {
+        Name = name,
+        Page = tabPage,
+        Left = leftCol,
+        Right = rightCol,
+        _setSelectedVisual = function(active: boolean)
+            tabRim.BackgroundColor3 = active and Color3.fromRGB(255, 225, 95) or Color3.fromRGB(98, 52, 148)
+            tabBtn.BackgroundColor3 = active and Color3.fromRGB(168, 108, 245) or Color3.fromRGB(62, 24, 98)
+            tabLbl.TextColor3 = active and Color3.fromRGB(255, 235, 130) or Color3.fromRGB(220, 200, 245)
+        end,
+    }
+
+    function tabObj:GetColumn(side: string): Frame
+        if side == "Right" then return self.Right end
+        return self.Left
+    end
+
+    function tabObj:CreateToggle(side: string, text: string, yPos: number, colors: {On: Color3, Off: Color3}, default: boolean, callback: (boolean) -> ())
+        return libSelf:CreateToggle(self:GetColumn(side), text, yPos, colors, default, callback)
+    end
+
+    function tabObj:CreateActionButton(side: string, text: string, yPos: number, rimColor: Color3, btnColor: Color3, callback: () -> ())
+        return libSelf:CreateActionButton(self:GetColumn(side), text, yPos, rimColor, btnColor, callback)
+    end
+
+    function tabObj:CreateDropdown(side: string, title: string, yPos: number, options: {any}, default: any, zIndexOffset: number, callback: (any) -> ())
+        return libSelf:CreateDropdown(self:GetColumn(side), title, yPos, options, default, zIndexOffset, callback)
+    end
+
+    function tabObj:Show()
+        libSelf:SelectTab(self)
+    end
+
+    table.insert(self._tabs, tabObj)
+
+    tabBtn.Activated:Connect(function()
+        libSelf:SelectTab(tabObj)
+    end)
+
+    if #self._tabs == 1 then
+        libSelf:SelectTab(tabObj)
+    end
+
+    return tabObj
 end
 
 function Library:CreatePage(name: string)

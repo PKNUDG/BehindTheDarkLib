@@ -149,6 +149,16 @@ local GAME_REGISTRY: {{
         end,
         script = "NativeSoutherner/main.luau",
     },
+    -- ─── Eleons [BETA] ───────────────────────────────────────────
+    {
+        name   = "Eleons [BETA]",
+        detect = function()
+            return game.GameId == 10066492989
+                or game.PlaceId == 135338626509366
+                or game.PlaceId == 110466611095703
+        end,
+        script = "Eleons/main.luau",
+    },
 }
 
 -- ============================================================

@@ -297,7 +297,7 @@ end
 local Window = Library:CreateWindow({
     Title = "CLEAN THE MAGIC (LOBBY)",
     Name = GUI_NAME,
-    Size = UDim2.fromOffset(660, 440),
+    Size = UDim2.fromOffset(660, 480),
     OnUnload = function()
         ScriptInstance.Running = false
         Config.AutoRoll = false
@@ -305,6 +305,13 @@ local Window = Library:CreateWindow({
         writeConfigNow()
     end
 })
+
+local mainTab = Window:CreateTab("Main")
+local miscTab = Window:CreateTab("Misc")
+
+miscTab:CreateActionButton("Left", "Hide / Show (RShift)", 0, Color3.fromRGB(195, 150, 250), Color3.fromRGB(62, 22, 98), function()
+    if Window.ToggleVisibility then Window:ToggleVisibility() end
+end)
 
 ScriptInstance.Cleanup = function()
     pcall(function()
@@ -322,11 +329,11 @@ local autoRollToggleObj: any = nil
 -- --------------------------------------------------------
 -- คอลัมน์ซ้าย: ROLL CONTROLS
 -- --------------------------------------------------------
-local leftCol = Window:GetColumn("Left")
-local rightCol = Window:GetColumn("Right")
+local leftCol = mainTab:GetColumn("Left")
+local rightCol = mainTab:GetColumn("Right")
 
 -- 1. Category Dropdown Selector
-Window:CreateDropdown("Left", "Category", 0, CATEGORIES, Config.Category, 20, function(selected)
+mainTab:CreateDropdown("Left", "Category", 0, CATEGORIES, Config.Category, 20, function(selected)
     if CATEGORY_META[selected] then
         Config.Category = selected
         saveConfig()
@@ -336,7 +343,7 @@ Window:CreateDropdown("Left", "Category", 0, CATEGORIES, Config.Category, 20, fu
 end)
 
 -- 2. Toggle: Auto Roll
-autoRollToggleObj = Window:CreateToggle("Left", "Auto Roll (Target Stop)", 48, {
+autoRollToggleObj = mainTab:CreateToggle("Left", "Auto Roll (Target Stop)", 48, {
     On = Color3.fromRGB(0, 230, 150),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AutoRoll, function(enabled)
@@ -350,7 +357,7 @@ autoRollToggleObj = Window:CreateToggle("Left", "Auto Roll (Target Stop)", 48, {
 end)
 
 -- 3. Toggle: Bulk x10
-Window:CreateToggle("Left", "Bulk Roll (x10)", 94, {
+mainTab:CreateToggle("Left", "Bulk Roll (x10)", 94, {
     On = Color3.fromRGB(255, 175, 50),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.BulkRoll, function(enabled)
@@ -359,7 +366,7 @@ Window:CreateToggle("Left", "Bulk Roll (x10)", 94, {
 end)
 
 -- 4. Toggle: Auto Equip Target
-Window:CreateToggle("Left", "Auto Equip Hit Target", 140, {
+mainTab:CreateToggle("Left", "Auto Equip Hit Target", 140, {
     On = Color3.fromRGB(80, 200, 255),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AutoEquipTarget, function(enabled)
@@ -371,7 +378,7 @@ end)
 local instantRollInFlight = false
 local performOneRoll: (boolean) -> () -- forward decl
 
-Window:CreateActionButton("Left", "Instant Roll (No Anim)", 188, Color3.fromRGB(170, 50, 95), Color3.fromRGB(240, 90, 140), function()
+mainTab:CreateActionButton("Left", "Instant Roll (No Anim)", 188, Color3.fromRGB(170, 50, 95), Color3.fromRGB(240, 90, 140), function()
     if instantRollInFlight then return end
     instantRollInFlight = true
     task.spawn(function()

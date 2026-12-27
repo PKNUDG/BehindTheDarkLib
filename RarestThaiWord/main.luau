@@ -426,16 +426,22 @@ end
 local Window = Library.CreateWindow({
     Title = "RAREST THAI WORD",
     Name = "BehindTheDark_RarestThaiWord",
-    Size = UDim2.fromOffset(700, 470),
+    Size = UDim2.fromOffset(700, 505),
     OnUnload = cleanup,
 })
 Controller.Window = Window
 
-local leftCol = Window:GetColumn("Left")
-local rightCol = Window:GetColumn("Right")
+local mainTab = Window:CreateTab("Main")
+local miscTab = Window:CreateTab("Misc")
+local leftCol = mainTab:GetColumn("Left")
+local rightCol = mainTab:GetColumn("Right")
+
+miscTab:CreateActionButton("Left", "Hide / Show (RShift)", 0, Color3.fromRGB(195, 150, 250), Color3.fromRGB(62, 22, 98), function()
+    if Window.ToggleVisibility then Window:ToggleVisibility() end
+end)
 
 -- Left Column Controls
-Window:CreateToggle("Left", "Auto Play (เล่นอัตโนมัติ)", 0, {
+mainTab:CreateToggle("Left", "Auto Play (เล่นอัตโนมัติ)", 0, {
     On = Color3.fromRGB(70, 220, 120),
     Off = Color3.fromRGB(195, 150, 250),
 }, false, function(val)
@@ -546,7 +552,7 @@ table.insert(Controller.Connections, UserInputService.InputEnded:Connect(functio
 end))
 setSliderFromAlpha(0)
 
-Window:CreateToggle("Left", "สุ่มเวลาดีเลย์ (5-20 วิ)", 108, {
+mainTab:CreateToggle("Left", "สุ่มเวลาดีเลย์ (5-20 วิ)", 108, {
     On = Color3.fromRGB(70, 220, 120),
     Off = Color3.fromRGB(195, 150, 250),
 }, false, function(val)
@@ -554,7 +560,7 @@ Window:CreateToggle("Left", "สุ่มเวลาดีเลย์ (5-20 �
     setStatus(val and "🎲 สุ่มดีเลย์ 5-20 วิ: เปิดใช้งาน" or "⏱ ใช้ดีเลย์ตามหลอดเลื่อน")
 end)
 
-Window:CreateToggle("Left", "Auto Join Bot (เข้าโต๊ะบอท)", 158, {
+mainTab:CreateToggle("Left", "Auto Join Bot (เข้าโต๊ะบอท)", 158, {
     On = Color3.fromRGB(70, 220, 120),
     Off = Color3.fromRGB(195, 150, 250),
 }, false, function(val)
@@ -564,7 +570,7 @@ Window:CreateToggle("Left", "Auto Join Bot (เข้าโต๊ะบอท)",
     end
 end)
 
-Window:CreateActionButton("Left", "ส่งคำอันดับ 1 ทันที (Submit #1)", 208, Color3.fromRGB(60, 195, 120), Color3.fromRGB(90, 230, 145), function()
+mainTab:CreateActionButton("Left", "ส่งคำอันดับ 1 ทันที (Submit #1)", 208, Color3.fromRGB(60, 195, 120), Color3.fromRGB(90, 230, 145), function()
     local best = currentMatch.candidates[1]
     if best then
         submitWord(best.word)
@@ -573,7 +579,7 @@ Window:CreateActionButton("Left", "ส่งคำอันดับ 1 ทัน
     end
 end)
 
-Window:CreateActionButton("Left", "เข้าโต๊ะบอทเดี๋ยวนี้ (Join Bot)", 258, Color3.fromRGB(70, 150, 240), Color3.fromRGB(105, 180, 255), function()
+mainTab:CreateActionButton("Left", "เข้าโต๊ะบอทเดี๋ยวนี้ (Join Bot)", 258, Color3.fromRGB(70, 150, 240), Color3.fromRGB(105, 180, 255), function()
     task.spawn(joinBotTable)
 end)
 

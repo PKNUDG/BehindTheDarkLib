@@ -341,16 +341,22 @@ end
 local Window = Library.CreateWindow({
     Title = "THAI LETTERS BATTLE",
     Name = "BehindTheDark_ThaiLettersBattle",
-    Size = UDim2.fromOffset(720, 480),
+    Size = UDim2.fromOffset(720, 515),
     OnUnload = cleanup,
 })
 Controller.Window = Window
 
-local leftCol = Window:GetColumn("Left")
-local rightCol = Window:GetColumn("Right")
+local mainTab = Window:CreateTab("Main")
+local miscTab = Window:CreateTab("Misc")
+local leftCol = mainTab:GetColumn("Left")
+local rightCol = mainTab:GetColumn("Right")
+
+miscTab:CreateActionButton("Left", "Hide / Show (RShift)", 0, Color3.fromRGB(195, 150, 250), Color3.fromRGB(62, 22, 98), function()
+    if Window.ToggleVisibility then Window:ToggleVisibility() end
+end)
 
 -- Left Column: Auto Type Toggle
-Window:CreateToggle("Left", "Auto พิมพ์คำ (Auto Type)", 0, {
+mainTab:CreateToggle("Left", "Auto พิมพ์คำ (Auto Type)", 0, {
     On = Color3.fromRGB(70, 220, 120),
     Off = Color3.fromRGB(195, 150, 250),
 }, false, function(val)
@@ -560,7 +566,7 @@ end))
 setDelayFromAlpha((states.TypeDelay - 0.1) / 19.9)
 
 -- Left Column: Action Buttons
-Window:CreateActionButton("Left", "สุ่มคำใหม่ 20 คำ (Reroll)", 166, Color3.fromRGB(70, 150, 240), Color3.fromRGB(105, 180, 255), function()
+mainTab:CreateActionButton("Left", "สุ่มคำใหม่ 20 คำ (Reroll)", 166, Color3.fromRGB(70, 150, 240), Color3.fromRGB(105, 180, 255), function()
     if #currentMatch.letters > 0 then
         refreshWordWindow()
         setStatus("🔄 สุ่มคำชุดใหม่ 20 คำแล้ว")
@@ -569,7 +575,7 @@ Window:CreateActionButton("Left", "สุ่มคำใหม่ 20 คำ (Rer
     end
 end)
 
-Window:CreateActionButton("Left", "พิมพ์คำชุดนี้ทันที (Send Now)", 216, Color3.fromRGB(60, 195, 120), Color3.fromRGB(90, 230, 145), function()
+mainTab:CreateActionButton("Left", "พิมพ์คำชุดนี้ทันที (Send Now)", 216, Color3.fromRGB(60, 195, 120), Color3.fromRGB(90, 230, 145), function()
     if not currentMatch.active or #currentMatch.letters == 0 then
         setStatus("⚠ ยังไม่อยู่ในรอบที่เล่นได้")
         return

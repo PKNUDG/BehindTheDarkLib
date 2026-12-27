@@ -1,0 +1,723 @@
+-- ========================================================
+-- ELEONS [BETA] : BEHIND THE DARK HUB
+-- ========================================================
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+while not LocalPlayer do
+    task.wait(0.1)
+    LocalPlayer = Players.LocalPlayer
+end
+
+-- Safe Reload / Cleanup
+if _G.BehindTheDark_EleonsInstance then
+    pcall(function()
+        _G.BehindTheDark_EleonsInstance.Cleanup()
+    end)
+end
+
+local Controller = {
+    Running = true,
+    Connections = {},
+    Window = nil,
+}
+_G.BehindTheDark_EleonsInstance = Controller
+
+local savedLighting = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient,
+}
+
+local function restoreLighting()
+    pcall(function()
+        Lighting.Brightness = savedLighting.Brightness
+        Lighting.ClockTime = savedLighting.ClockTime
+        Lighting.FogEnd = savedLighting.FogEnd
+        Lighting.GlobalShadows = savedLighting.GlobalShadows
+        Lighting.Ambient = savedLighting.Ambient
+    end)
+end
+
+local function stopFly()
+    pcall(function()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local bv = hrp:FindFirstChild("BTD_FlyVel")
+            if bv then bv:Destroy() end
+            local bg = hrp:FindFirstChild("BTD_FlyGyro")
+            if bg then bg:Destroy() end
+        end
+    end)
+end
+
+local function restoreNoclip()
+    pcall(function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+    end)
+end
+
+local espFolder: Folder? = nil
+local function clearESP()
+    if espFolder and espFolder.Parent then
+        espFolder:Destroy()
+    end
+    espFolder = nil
+end
+
+local function cleanup()
+    Controller.Running = false
+    for _, conn in ipairs(Controller.Connections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    table.clear(Controller.Connections)
+    stopFly()
+    restoreNoclip()
+    restoreLighting()
+    clearESP()
+    pcall(function()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = 16 end
+    end)
+    if Controller.Window and Controller.Window.Gui then
+        pcall(function() Controller.Window.Gui:Destroy() end)
+    end
+    if _G.BehindTheDark_EleonsInstance == Controller then
+        _G.BehindTheDark_EleonsInstance = nil
+    end
+    pcall(function()
+        local old = CoreGui:FindFirstChild("BehindTheDark_Eleons")
+        if old then old:Destroy() end
+        if type(gethui) == "function" then
+            local hui = gethui()
+            if hui then
+                local oldHui = hui:FindFirstChild("BehindTheDark_Eleons")
+                if oldHui then oldHui:Destroy() end
+            end
+        end
+    end)
+end
+Controller.Cleanup = cleanup
+
+if STATE and type(STATE.onCleanup) == "function" then
+    STATE.onCleanup(cleanup)
+end
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/PKNUDG/BehindTheDarkLib/main/BehindTheDarkLib.luau?v=" .. os.time()))()
+
+-- ========================================================
+-- STATES & GAME HELPERS
+-- ========================================================
+local states = {
+    AutoBattle = false,
+    BattleMode = "Fight", -- "Fight" | "Run"
+    AutoClaimChests = false,
+    AutoClaimMail = false,
+    ChestESP = false,
+    EleonESP = false,
+    SpeedEnabled = false,
+    WalkSpeed = 36,
+    Noclip = false,
+    InfJump = false,
+    Fly = false,
+    Fullbright = false,
+    LastAction = "Ready",
+}
+
+local function getNodes()
+    local ok, nodes = pcall(function()
+        return require(ReplicatedStorage.Framework.Nodes)
+    end)
+    return ok and nodes or nil
+end
+
+local function getBattleModules()
+    local ok, cbs, fli = pcall(function()
+        local b = ReplicatedStorage.Client.Systems.Battle.Session
+        return require(b.ClientBattleSession), require(b.FirstLegalInput)
+    end)
+    if ok then return cbs, fli end
+    return nil, nil
+end
+
+local statusLabelRef: TextLabel? = nil
+local function updateStatus()
+    if not statusLabelRef or not statusLabelRef.Parent then return end
+    local cbs = getBattleModules()
+    local sess = cbs and cbs.current and cbs.current() or nil
+    local chests = workspace:FindFirstChild("_LocalChestModels")
+    local chestCount = chests and #chests:GetChildren() or 0
+    local we = workspace:FindFirstChild("WorldEleons")
+    local eleonCount = we and #we:GetChildren() or 0
+    statusLabelRef.Text = table.concat({
+        string.format("Place: %d | InBattle: %s", game.PlaceId, sess and "YES" or "NO"),
+        string.format("Chests Left: %d | WorldEleons: %d", chestCount, eleonCount),
+        string.format("Battle: %s (%s) | Chests: %s", states.AutoBattle and "ON" or "OFF", states.BattleMode, states.AutoClaimChests and "ON" or "OFF"),
+        string.format("Speed: %s(%d) | ESP: C=%s E=%s", states.SpeedEnabled and "ON" or "OFF", states.WalkSpeed, states.ChestESP and "ON" or "OFF", states.EleonESP and "ON" or "OFF"),
+        "Last: " .. tostring(states.LastAction),
+    }, "\n")
+end
+
+-- ========================================================
+-- BEHIND THE DARK UI (640 x 360 WITH 4 TABS)
+-- ========================================================
+local win = Library.CreateWindow({
+    Title = "ELEONS : HUB",
+    Name = "BehindTheDark_Eleons",
+    Size = UDim2.fromOffset(640, 360),
+    OnUnload = cleanup,
+})
+Controller.Window = win
+
+local mainTab = win:CreateTab("Main")
+local autoTab = win:CreateTab("Auto")
+local espTab = win:CreateTab("ESP")
+local playerTab = win:CreateTab("Player")
+
+local toggleColors = {
+    On = Color3.fromRGB(115, 245, 85),
+    Off = Color3.fromRGB(255, 100, 125),
+}
+
+-- ─── TAB 1 : MAIN (BATTLE & TRAVEL & STATUS) ─────────────
+mainTab:CreateToggle("Left", "Auto Battle", 0, toggleColors, states.AutoBattle, function(val)
+    states.AutoBattle = val
+    states.LastAction = val and ("Auto Battle ON (" .. states.BattleMode .. ")") or "Auto Battle OFF"
+    updateStatus()
+end)
+
+mainTab:CreateDropdown("Left", "Battle Mode", 50, { "Fight", "Run" }, states.BattleMode, 20, function(val)
+    states.BattleMode = tostring(val)
+    states.LastAction = "Battle Mode: " .. states.BattleMode
+    updateStatus()
+end)
+
+mainTab:CreateActionButton("Left", "Collect All Mail", 104, Color3.fromRGB(45, 165, 120), Color3.fromRGB(80, 225, 165), function()
+    task.spawn(function()
+        local nodes = getNodes()
+        if not nodes then return end
+        local ok, success, msg = pcall(function()
+            return nodes.get("ITEM_MAIL_COLLECT_ALL"):request():Wait()
+        end)
+        states.LastAction = (ok and success) and "Mail Collected!" or tostring(msg or "No Mail")
+        updateStatus()
+    end)
+end)
+
+mainTab:CreateActionButton("Left", "TP Lobby: Incubator", 154, Color3.fromRGB(16, 130, 190), Color3.fromRGB(55, 200, 255), function()
+    task.spawn(function()
+        local nodes = getNodes()
+        if not nodes then return end
+        local ok, success, msg = pcall(function()
+            return nodes.get("LOBBY_STATION_TRAVEL"):request("Incubator"):Wait()
+        end)
+        states.LastAction = (ok and success) and "Traveled: Incubator" or tostring(msg or "Travel Failed")
+        updateStatus()
+    end)
+end)
+
+do
+    local mainRight = mainTab:GetColumn("Right")
+    local statusBox = Instance.new("Frame")
+    statusBox.Size = UDim2.new(1, -8, 0, 196)
+    statusBox.Position = UDim2.fromOffset(4, 0)
+    statusBox.BackgroundColor3 = Color3.fromRGB(34, 10, 54)
+    statusBox.BorderSizePixel = 0
+    statusBox.ZIndex = 7
+    statusBox.Parent = mainRight
+    Instance.new("UICorner", statusBox).CornerRadius = UDim.new(0, 12)
+    local statusStroke = Instance.new("UIStroke")
+    statusStroke.Thickness = 2.2
+    statusStroke.Color = Color3.fromRGB(140, 85, 200)
+    statusStroke.Parent = statusBox
+
+    local statusLbl = Instance.new("TextLabel")
+    statusLbl.Size = UDim2.new(1, -16, 1, -12)
+    statusLbl.Position = UDim2.fromOffset(8, 6)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.TextColor3 = Color3.fromRGB(255, 235, 145)
+    statusLbl.TextSize = 12
+    statusLbl.Font = Enum.Font.FredokaOne
+    statusLbl.TextWrapped = true
+    statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+    statusLbl.TextYAlignment = Enum.TextYAlignment.Top
+    statusLbl.ZIndex = 8
+    statusLbl.Parent = statusBox
+    statusLabelRef = statusLbl
+    updateStatus()
+end
+
+-- ─── TAB 2 : AUTO (CHESTS & MAIL) ────────────────────────
+local claimingChestsBusy = false
+local function claimAllChestsOnce()
+    if claimingChestsBusy then return end
+    claimingChestsBusy = true
+    task.spawn(function()
+        local nodes = getNodes()
+        local chests = workspace:FindFirstChild("_LocalChestModels")
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not nodes or not chests or not hrp then
+            claimingChestsBusy = false
+            return
+        end
+        local savedCF = hrp.CFrame
+        local claimed = 0
+        for _, chest in ipairs(chests:GetChildren()) do
+            if not Controller.Running then break end
+            if not (states.AutoClaimChests or claimingChestsBusy) then break end
+            local cbs = getBattleModules()
+            if cbs and cbs.current and cbs.current() then
+                states.LastAction = "Paused chests (In Battle)"
+                updateStatus()
+                break
+            end
+            local okPivot, cf = pcall(function() return chest:GetPivot() end)
+            if okPivot and hrp and hrp.Parent then
+                hrp.CFrame = cf * CFrame.new(0, 3, 4)
+                task.wait(0.85)
+                local okReq, resOk = pcall(function()
+                    return nodes.get("CHEST_CLAIM"):request(chest.Name):Wait()
+                end)
+                if okReq and resOk then
+                    claimed += 1
+                    states.LastAction = "Claimed: " .. chest.Name
+                    updateStatus()
+                end
+            end
+        end
+        if hrp and hrp.Parent then
+            hrp.CFrame = savedCF
+        end
+        states.LastAction = string.format("Chest Run Done (%d claimed)", claimed)
+        updateStatus()
+        claimingChestsBusy = false
+    end)
+end
+
+autoTab:CreateToggle("Left", "Auto Claim All Chests", 0, toggleColors, states.AutoClaimChests, function(val)
+    states.AutoClaimChests = val
+    if val then claimAllChestsOnce() end
+    updateStatus()
+end)
+
+autoTab:CreateActionButton("Left", "Claim All Chests Now (TP)", 50, Color3.fromRGB(200, 145, 30), Color3.fromRGB(255, 195, 65), function()
+    claimAllChestsOnce()
+end)
+
+autoTab:CreateToggle("Right", "Auto Collect Mail", 0, toggleColors, states.AutoClaimMail, function(val)
+    states.AutoClaimMail = val
+    updateStatus()
+end)
+
+autoTab:CreateActionButton("Right", "TP Lobby: Crafting", 50, Color3.fromRGB(140, 80, 210), Color3.fromRGB(185, 125, 250), function()
+    task.spawn(function()
+        local nodes = getNodes()
+        if not nodes then return end
+        local ok, success, msg = pcall(function()
+            return nodes.get("LOBBY_STATION_TRAVEL"):request("Crafting"):Wait()
+        end)
+        states.LastAction = (ok and success) and "Traveled: Crafting" or tostring(msg or "Travel Failed")
+        updateStatus()
+    end)
+end)
+
+autoTab:CreateActionButton("Right", "TP Lobby: SP Reroll", 100, Color3.fromRGB(140, 80, 210), Color3.fromRGB(185, 125, 250), function()
+    task.spawn(function()
+        local nodes = getNodes()
+        if not nodes then return end
+        local ok, success, msg = pcall(function()
+            return nodes.get("LOBBY_STATION_TRAVEL"):request("SPReroll"):Wait()
+        end)
+        states.LastAction = (ok and success) and "Traveled: SPReroll" or tostring(msg or "Travel Failed")
+        updateStatus()
+    end)
+end)
+
+-- ─── TAB 3 : ESP (CHESTS & WORLD ELEONS / SHINY) ────────
+espTab:CreateToggle("Left", "Chest ESP (_LocalChestModels)", 0, toggleColors, states.ChestESP, function(val)
+    states.ChestESP = val
+    if not val and not states.EleonESP then clearESP() end
+    updateStatus()
+end)
+
+espTab:CreateToggle("Right", "World Eleons & Shiny ESP", 0, toggleColors, states.EleonESP, function(val)
+    states.EleonESP = val
+    if not val and not states.ChestESP then clearESP() end
+    updateStatus()
+end)
+
+-- ─── TAB 4 : PLAYER (MOVEMENT & VISUALS) ────────────────
+playerTab:CreateToggle("Left", "Speed Boost", 0, toggleColors, states.SpeedEnabled, function(val)
+    states.SpeedEnabled = val
+    if not val then
+        pcall(function()
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then hum.WalkSpeed = 16 end
+        end)
+    end
+    updateStatus()
+end)
+
+-- Custom 3D Cartoon Slider: WalkSpeed (16 - 150)
+do
+    local leftCol = playerTab:GetColumn("Left")
+    local minVal, maxVal = 16, 150
+
+    local sShadow = Instance.new("Frame")
+    sShadow.Size = UDim2.new(1, 0, 0, 56)
+    sShadow.Position = UDim2.fromOffset(0, 50)
+    sShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
+    sShadow.BorderSizePixel = 0
+    sShadow.ZIndex = 5
+    sShadow.Parent = leftCol
+    Instance.new("UICorner", sShadow).CornerRadius = UDim.new(0, 14)
+
+    local sRim = Instance.new("Frame")
+    sRim.Size = UDim2.new(1, 0, 0, 53)
+    sRim.BackgroundColor3 = Color3.fromRGB(195, 150, 250)
+    sRim.BorderSizePixel = 0
+    sRim.ZIndex = 6
+    sRim.Parent = sShadow
+    Instance.new("UICorner", sRim).CornerRadius = UDim.new(0, 14)
+    local rimStroke = Instance.new("UIStroke", sRim)
+    rimStroke.Thickness = 3
+    rimStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local sBody = Instance.new("Frame")
+    sBody.Size = UDim2.new(1, -6, 1, -5)
+    sBody.Position = UDim2.fromOffset(3, 2)
+    sBody.BackgroundColor3 = Color3.fromRGB(54, 18, 86)
+    sBody.BorderSizePixel = 0
+    sBody.ZIndex = 7
+    sBody.Parent = sRim
+    Instance.new("UICorner", sBody).CornerRadius = UDim.new(0, 12)
+
+    local sLabel = Instance.new("TextLabel")
+    sLabel.Size = UDim2.new(1, -16, 0, 22)
+    sLabel.Position = UDim2.fromOffset(8, 3)
+    sLabel.BackgroundTransparency = 1
+    sLabel.Font = Enum.Font.FredokaOne
+    sLabel.TextSize = 14
+    sLabel.Text = "WalkSpeed: " .. tostring(states.WalkSpeed)
+    sLabel.TextColor3 = Color3.fromRGB(255, 225, 95)
+    sLabel.TextXAlignment = Enum.TextXAlignment.Left
+    sLabel.ZIndex = 8
+    sLabel.Parent = sBody
+    local sls = Instance.new("UIStroke", sLabel)
+    sls.Thickness = 2.5
+    sls.Color = Color3.fromRGB(22, 5, 36)
+
+    local trackBg = Instance.new("Frame")
+    trackBg.Size = UDim2.new(1, -20, 0, 14)
+    trackBg.Position = UDim2.fromOffset(10, 30)
+    trackBg.BackgroundColor3 = Color3.fromRGB(26, 8, 42)
+    trackBg.BorderSizePixel = 0
+    trackBg.ZIndex = 8
+    trackBg.Parent = sBody
+    Instance.new("UICorner", trackBg).CornerRadius = UDim.new(1, 0)
+    local tStroke = Instance.new("UIStroke", trackBg)
+    tStroke.Thickness = 2
+    tStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local fillBar = Instance.new("Frame")
+    fillBar.Size = UDim2.new(0, 0, 1, 0)
+    fillBar.BackgroundColor3 = Color3.fromRGB(115, 245, 85)
+    fillBar.BorderSizePixel = 0
+    fillBar.ZIndex = 9
+    fillBar.Parent = trackBg
+    Instance.new("UICorner", fillBar).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(18, 18)
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new(0, 0, 0.5, 0)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 10
+    knob.Parent = trackBg
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+    local kStroke = Instance.new("UIStroke", knob)
+    kStroke.Thickness = 2.5
+    kStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local hitBtn = Instance.new("TextButton")
+    hitBtn.Size = UDim2.new(1, 10, 1, 12)
+    hitBtn.Position = UDim2.fromOffset(-5, -6)
+    hitBtn.BackgroundTransparency = 1
+    hitBtn.Text = ""
+    hitBtn.ZIndex = 11
+    hitBtn.Parent = trackBg
+
+    local function setFromAlpha(alpha: number)
+        alpha = math.clamp(alpha, 0, 1)
+        local val = math.floor(minVal + (maxVal - minVal) * alpha + 0.5)
+        states.WalkSpeed = val
+        sLabel.Text = "WalkSpeed: " .. tostring(val)
+        fillBar.Size = UDim2.new(alpha, 0, 1, 0)
+        knob.Position = UDim2.new(alpha, 0, 0.5, 0)
+    end
+
+    setFromAlpha((states.WalkSpeed - minVal) / (maxVal - minVal))
+
+    local dragging = false
+    local function updateFromInput(input)
+        local absX = trackBg.AbsolutePosition.X
+        local absW = math.max(trackBg.AbsoluteSize.X, 1)
+        setFromAlpha((input.Position.X - absX) / absW)
+    end
+
+    hitBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateFromInput(input)
+        end
+    end)
+
+    table.insert(Controller.Connections, UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromInput(input)
+        end
+    end))
+
+    table.insert(Controller.Connections, UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+end
+
+playerTab:CreateToggle("Left", "Noclip (Walk Through Walls)", 114, toggleColors, states.Noclip, function(val)
+    states.Noclip = val
+    if not val then restoreNoclip() end
+    updateStatus()
+end)
+
+playerTab:CreateToggle("Right", "Infinite Jump", 0, toggleColors, states.InfJump, function(val)
+    states.InfJump = val
+    updateStatus()
+end)
+
+playerTab:CreateToggle("Right", "Fly (WASD + Space/Ctrl)", 50, toggleColors, states.Fly, function(val)
+    states.Fly = val
+    if not val then stopFly() end
+    updateStatus()
+end)
+
+playerTab:CreateToggle("Right", "Fullbright (No Dark)", 100, toggleColors, states.Fullbright, function(val)
+    states.Fullbright = val
+    if not val then restoreLighting() end
+    updateStatus()
+end)
+
+-- ========================================================
+-- MOVEMENT, ESP & AUTOMATION LOOPS
+-- ========================================================
+table.insert(Controller.Connections, RunService.Heartbeat:Connect(function()
+    if not Controller.Running then return end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+    if states.SpeedEnabled and hum and not hum.Sit then
+        if hum.WalkSpeed ~= states.WalkSpeed then
+            hum.WalkSpeed = states.WalkSpeed
+        end
+    end
+
+    if states.Fly and hrp then
+        local cam = workspace.CurrentCamera
+        if cam then
+            local bv = hrp:FindFirstChild("BTD_FlyVel") :: BodyVelocity?
+            if not bv then
+                bv = Instance.new("BodyVelocity")
+                bv.Name = "BTD_FlyVel"
+                bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+                bv.Parent = hrp
+            end
+            local bg = hrp:FindFirstChild("BTD_FlyGyro") :: BodyGyro?
+            if not bg then
+                bg = Instance.new("BodyGyro")
+                bg.Name = "BTD_FlyGyro"
+                bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+                bg.P = 1e4
+                bg.Parent = hrp
+            end
+            bg.CFrame = cam.CFrame
+
+            local dir = Vector3.zero
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.new(0, 1, 0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.new(0, 1, 0) end
+
+            local flySpeed = math.max(states.WalkSpeed, 30) * 1.4
+            bv.Velocity = (dir.Magnitude > 0) and (dir.Unit * flySpeed) or Vector3.zero
+        end
+    end
+
+    if states.Fullbright then
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 100000
+        Lighting.GlobalShadows = false
+        Lighting.Ambient = Color3.fromRGB(178, 178, 178)
+    end
+end))
+
+table.insert(Controller.Connections, RunService.Stepped:Connect(function()
+    if not Controller.Running or not states.Noclip then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") and part.CanCollide then
+            part.CanCollide = false
+        end
+    end
+end))
+
+table.insert(Controller.Connections, UserInputService.JumpRequest:Connect(function()
+    if not Controller.Running or not states.InfJump then return end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end))
+
+-- ESP & Auto Battle / Mail Loop
+task.spawn(function()
+    local lastBattleSubmit = 0
+    local lastMailCheck = 0
+
+    local function ensureEspTag(target: Instance, labelText: string, color: Color3)
+        if not espFolder or not espFolder.Parent then
+            espFolder = Instance.new("Folder")
+            espFolder.Name = "BehindTheDark_EleonsESP"
+            espFolder.Parent = CoreGui
+        end
+        local tagName = "ESP_" .. target:GetDebugId()
+        local existing = espFolder:FindFirstChild(tagName) :: BillboardGui?
+        if existing then
+            local lbl = existing:FindFirstChildOfClass("TextLabel")
+            if lbl then lbl.Text = labelText end
+            return
+        end
+        local bb = Instance.new("BillboardGui")
+        bb.Name = tagName
+        bb.Adornee = target
+        bb.Size = UDim2.fromOffset(160, 36)
+        bb.StudsOffset = Vector3.new(0, 3, 0)
+        bb.AlwaysOnTop = true
+        bb.Parent = espFolder
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.BackgroundTransparency = 1
+        lbl.Font = Enum.Font.FredokaOne
+        lbl.TextSize = 13
+        lbl.TextColor3 = color
+        lbl.Text = labelText
+        lbl.Parent = bb
+        local st = Instance.new("UIStroke", lbl)
+        st.Thickness = 2
+        st.Color = Color3.fromRGB(0, 0, 0)
+    end
+
+    while Controller.Running do
+        local now = os.clock()
+
+        -- Auto Battle
+        if states.AutoBattle and (now - lastBattleSubmit >= 0.6) then
+            local cbs, fli = getBattleModules()
+            local sess = cbs and cbs.current and cbs.current() or nil
+            if sess and sess.CurrentWindow then
+                lastBattleSubmit = now
+                task.spawn(function()
+                    local choice = nil
+                    if states.BattleMode == "Run" then
+                        choice = { Kind = "Flee" }
+                    else
+                        choice = fli and fli.choose and fli.choose(sess.CurrentWindow) or nil
+                    end
+                    if choice and sess.SubmitAsync then
+                        local ok, accepted = pcall(function()
+                            return sess:SubmitAsync(choice)
+                        end)
+                        if ok and accepted then
+                            states.LastAction = "Battle: " .. tostring(choice.Kind)
+                        end
+                    end
+                end)
+            end
+        end
+
+        -- Auto Claim Mail
+        if states.AutoClaimMail and (now - lastMailCheck >= 15) then
+            lastMailCheck = now
+            local nodes = getNodes()
+            if nodes then
+                pcall(function()
+                    local ok = nodes.get("ITEM_MAIL_COLLECT_ALL"):request():Wait()
+                    if ok then states.LastAction = "Auto Mail Collected" end
+                end)
+            end
+        end
+
+        -- ESP Update
+        if states.ChestESP or states.EleonESP then
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local myPos = hrp and hrp.Position
+            if states.ChestESP then
+                local chests = workspace:FindFirstChild("_LocalChestModels")
+                if chests then
+                    for _, c in ipairs(chests:GetChildren()) do
+                        local okP, cf = pcall(function() return c:GetPivot() end)
+                        if okP then
+                            local dist = myPos and math.floor((cf.Position - myPos).Magnitude) or 0
+                            ensureEspTag(c, string.format("📦 %s (%dm)", c.Name, dist), Color3.fromRGB(255, 220, 90))
+                        end
+                    end
+                end
+            end
+            if states.EleonESP then
+                local we = workspace:FindFirstChild("WorldEleons")
+                if we then
+                    for _, e in ipairs(we:GetChildren()) do
+                        local isShiny = e:GetAttribute("IsShiny") == true
+                        local okP, cf = pcall(function() return e:GetPivot() end)
+                        if okP then
+                            local dist = myPos and math.floor((cf.Position - myPos).Magnitude) or 0
+                            local prefix = isShiny and "✨SHINY " or "🐾 "
+                            local col = isShiny and Color3.fromRGB(255, 255, 90) or Color3.fromRGB(130, 235, 255)
+                            ensureEspTag(e, string.format("%s%s (%dm)", prefix, e.Name, dist), col)
+                        end
+                    end
+                end
+            end
+        end
+
+        updateStatus()
+        task.wait(0.4)
+    end
+end)

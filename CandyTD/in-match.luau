@@ -665,6 +665,7 @@ pcall(installPlacementHook)
 local Window = Library:CreateWindow({
     Title = "BEHIND THE DARK",
     Name = "CandyTD_BehindTheDarkHub",
+    Size = UDim2.fromOffset(660, 480),
     OnUnload = function()
         Controller.Running = false
         pcall(function()
@@ -678,8 +679,15 @@ local Window = Library:CreateWindow({
 })
 Controller.Gui = Window.Gui
 
-if Window.RightColumn and Window.RightColumn.Parent and Window.RightColumn.Parent.Parent then
-    Window.RightColumn.Parent.Parent.Visible = false
+local mainTab = Window:CreateTab("Main")
+local miscTab = Window:CreateTab("Misc")
+
+miscTab:CreateActionButton("Left", "Hide / Show (RShift)", 0, Color3.fromRGB(195, 150, 250), Color3.fromRGB(62, 22, 98), function()
+    if Window.ToggleVisibility then Window:ToggleVisibility() end
+end)
+
+if mainTab.Right and mainTab.Right.Parent and mainTab.Right.Parent.Parent then
+    mainTab.Right.Parent.Parent.Visible = false
 end
 
 -- ฝั่งซ้าย
@@ -696,17 +704,17 @@ local function setEndChoice(choice: string)
     saveConfigState()
 end
 
-visualUpdaters["NEXT"] = Window:CreateToggle("Left", "Auto Next", 0, { On = Color3.fromRGB(235, 65, 135), Off = Color3.fromRGB(120, 120, 130) }, states.EndChoice == "NEXT", function() setEndChoice("NEXT") end)
-visualUpdaters["AGAIN"] = Window:CreateToggle("Left", "Auto Again", 46, { On = Color3.fromRGB(240, 150, 40), Off = Color3.fromRGB(120, 120, 130) }, states.EndChoice == "AGAIN", function() setEndChoice("AGAIN") end)
-visualUpdaters["HOME"] = Window:CreateToggle("Left", "Auto Home", 92, { On = Color3.fromRGB(60, 180, 245), Off = Color3.fromRGB(120, 120, 130) }, states.EndChoice == "HOME", function() setEndChoice("HOME") end)
+visualUpdaters["NEXT"] = mainTab:CreateToggle("Left", "Auto Next", 0, { On = Color3.fromRGB(235, 65, 135), Off = Color3.fromRGB(120, 120, 130) }, states.EndChoice == "NEXT", function() setEndChoice("NEXT") end)
+visualUpdaters["AGAIN"] = mainTab:CreateToggle("Left", "Auto Again", 46, { On = Color3.fromRGB(240, 150, 40), Off = Color3.fromRGB(120, 120, 130) }, states.EndChoice == "AGAIN", function() setEndChoice("AGAIN") end)
+visualUpdaters["HOME"] = mainTab:CreateToggle("Left", "Auto Home", 92, { On = Color3.fromRGB(60, 180, 245), Off = Color3.fromRGB(120, 120, 130) }, states.EndChoice == "HOME", function() setEndChoice("HOME") end)
 updateEndChoiceVisuals()
 
-Window:CreateToggle("Left", "Again Count Limit", 144, { On = Color3.fromRGB(255, 140, 40), Off = Color3.fromRGB(120, 120, 130) }, states.AgainBeforeHomeActive, function(v)
+mainTab:CreateToggle("Left", "Again Count Limit", 144, { On = Color3.fromRGB(255, 140, 40), Off = Color3.fromRGB(120, 120, 130) }, states.AgainBeforeHomeActive, function(v)
     states.AgainBeforeHomeActive = v
     saveConfigState()
 end)
 
-local leftCol = Window:GetColumn("Left")
+local leftCol = mainTab:GetColumn("Left")
 local configBoxShadow = Instance.new("Frame")
 configBoxShadow.Size = UDim2.new(1, 0, 0, 44)
 configBoxShadow.Position = UDim2.fromOffset(0, 190)
@@ -870,7 +878,7 @@ end)
 -- ========================================================
 -- ฝั่งขวา: สร้าง SUBTRAY ก่อน
 -- ========================================================
-local topSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 0, 200))
+local topSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 0, 200), mainTab.Page)
 Window:CreateToggle(topSubTray, "Auto Upgrade All", 0, { On = Color3.fromRGB(90, 195, 60), Off = Color3.fromRGB(120, 120, 130) }, states.AutoUpgrade, function(v)
     states.AutoUpgrade = v
     saveConfigState()
@@ -892,7 +900,7 @@ Window:CreateToggle(topSubTray, "Boost FPS", 138, { On = Color3.fromRGB(50, 205,
     applyUltraBoostFPS(v)
 end)
 
-local bottomSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 208), UDim2.new(0.5, -20, 1, -220))
+local bottomSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 208), UDim2.new(0.5, -20, 1, -220), mainTab.Page)
 
 -- สร้าง Toggle Auto Place
 autoPlaceToggleUpdater = Window:CreateToggle(bottomSubTray, "Auto Place", 0, { On = Color3.fromRGB(255, 110, 80), Off = Color3.fromRGB(120, 120, 130) }, states.AutoPlace, function(v)

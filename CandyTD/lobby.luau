@@ -263,6 +263,7 @@ end
 local Window = Library:CreateWindow({
     Title = "BEHIND THE DARK - LOBBY",
     Name = "CandyTD_BehindTheDarkLobby",
+    Size = UDim2.fromOffset(660, 480),
     OnUnload = function()
         Controller.Running = false
         if connError then connError:Disconnect() end
@@ -272,53 +273,56 @@ local Window = Library:CreateWindow({
 })
 Controller.Gui = Window.Gui
 
+local mainTab = Window:CreateTab("Summon")
+local shopTab = Window:CreateTab("Shop & Claim")
+
 pcall(function()
-    local rightRim = Window.RightColumn.Parent.Parent
-    if rightRim then rightRim:Destroy() end
+    local rightRim = mainTab.Right.Parent.Parent
+    if rightRim then rightRim.Visible = false end
 end)
 
--- ฝั่งซ้าย
-Window:CreateToggle("Left", "Auto Summon", 0, { On = Color3.fromRGB(255, 110, 80), Off = Color3.fromRGB(120, 120, 130) }, states.AutoSummon, function(v)
+-- ฝั่งซ้าย (Summon Tab)
+mainTab:CreateToggle("Left", "Auto Summon", 0, { On = Color3.fromRGB(255, 110, 80), Off = Color3.fromRGB(120, 120, 130) }, states.AutoSummon, function(v)
     states.AutoSummon = v
     saveConfigState()
     if v then syncAllAutoDelete() end
 end)
 
-Window:CreateDropdown("Left", "Banner", 46, { "Standard", "Event" }, states.BannerType, 20, function(selected)
+mainTab:CreateDropdown("Left", "Banner", 46, { "Standard", "Event" }, states.BannerType, 20, function(selected)
     states.BannerType = selected
     saveConfigState()
 end)
 
-Window:CreateDropdown("Left", "Amount", 92, { 10, 1 }, states.RollAmount, 10, function(selected)
+mainTab:CreateDropdown("Left", "Amount", 92, { 10, 1 }, states.RollAmount, 10, function(selected)
     states.RollAmount = tonumber(selected) or 10
     saveConfigState()
 end)
 
-Window:CreateToggle("Left", "Delete Rare", 144, { On = Color3.fromRGB(80, 160, 240), Off = Color3.fromRGB(120, 120, 130) }, states.AutoDelete.Rare, function(v)
+mainTab:CreateToggle("Left", "Delete Rare", 144, { On = Color3.fromRGB(80, 160, 240), Off = Color3.fromRGB(120, 120, 130) }, states.AutoDelete.Rare, function(v)
     states.AutoDelete.Rare = v
     saveConfigState()
     setServerAutoDelete("Rare", v)
 end)
 
-Window:CreateToggle("Left", "Delete Epic", 190, { On = Color3.fromRGB(175, 75, 230), Off = Color3.fromRGB(120, 120, 130) }, states.AutoDelete.Epic, function(v)
+mainTab:CreateToggle("Left", "Delete Epic", 190, { On = Color3.fromRGB(175, 75, 230), Off = Color3.fromRGB(120, 120, 130) }, states.AutoDelete.Epic, function(v)
     states.AutoDelete.Epic = v
     saveConfigState()
     setServerAutoDelete("Epic", v)
 end)
 
-Window:CreateToggle("Left", "Delete Legendary", 236, { On = Color3.fromRGB(245, 185, 45), Off = Color3.fromRGB(120, 120, 130) }, states.AutoDelete.Legendary, function(v)
+mainTab:CreateToggle("Left", "Delete Legendary", 236, { On = Color3.fromRGB(245, 185, 45), Off = Color3.fromRGB(120, 120, 130) }, states.AutoDelete.Legendary, function(v)
     states.AutoDelete.Legendary = v
     saveConfigState()
     setServerAutoDelete("Legendary", v)
 end)
 
-Window:CreateToggle("Left", "Stop On Mythic/Secret", 282, { On = Color3.fromRGB(255, 65, 95), Off = Color3.fromRGB(120, 120, 130) }, states.StopOnMythic, function(v)
+mainTab:CreateToggle("Left", "Stop On Mythic/Secret", 282, { On = Color3.fromRGB(255, 65, 95), Off = Color3.fromRGB(120, 120, 130) }, states.StopOnMythic, function(v)
     states.StopOnMythic = v
     saveConfigState()
 end)
 
--- ฝั่งขวา (2 กล่องแยก)
-local challengeSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 0, 68))
+-- ฝั่งขวา (2 กล่องแยกใน Summon Tab)
+local challengeSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 0, 68), mainTab.Page)
 
 local challengeToggleUpdater = nil
 challengeToggleUpdater = Window:CreateToggle(challengeSubTray, "Auto Challenge", 0, { On = Color3.fromRGB(255, 90, 150), Off = Color3.fromRGB(120, 120, 130) }, states.AutoChallenge, function(v)
@@ -337,28 +341,36 @@ task.spawn(function()
     end
 end)
 
-local shopSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 76), UDim2.new(0.5, -20, 1, -88))
+local shopSubTray = Window:CreateSubTray(UDim2.new(0.5, 6, 0, 76), UDim2.new(0.5, -20, 1, -88), mainTab.Page)
 
-Window:CreateActionButton(shopSubTray, "Buy Trait Crystal x10", 0, Color3.fromRGB(140, 240, 180), Color3.fromRGB(60, 210, 140), function()
+shopTab:CreateActionButton("Left", "Buy Trait Crystal x10", 0, Color3.fromRGB(140, 240, 180), Color3.fromRGB(60, 210, 140), function()
     buyItemFromTeller("crystal", 10)
 end)
 
-Window:CreateActionButton(shopSubTray, "Buy Unit of Juice x10", 46, Color3.fromRGB(255, 185, 110), Color3.fromRGB(255, 140, 40), function()
+shopTab:CreateActionButton("Left", "Buy Unit of Juice x10", 46, Color3.fromRGB(255, 185, 110), Color3.fromRGB(255, 140, 40), function()
     buyItemFromTeller("statroll", 10)
 end)
 
-Window:CreateActionButton(shopSubTray, "Claim Quests", 92, Color3.fromRGB(130, 240, 215), Color3.fromRGB(45, 200, 165), function()
+shopTab:CreateActionButton("Right", "Claim Quests", 0, Color3.fromRGB(130, 240, 215), Color3.fromRGB(45, 200, 165), function()
     claimQuestsOnce()
 end)
 
-Window:CreateActionButton(shopSubTray, "Claim Battlepass", 138, Color3.fromRGB(255, 215, 110), Color3.fromRGB(245, 175, 45), function()
+shopTab:CreateActionButton("Right", "Claim Battlepass", 46, Color3.fromRGB(255, 215, 110), Color3.fromRGB(245, 175, 45), function()
     claimBattlepassOnce()
 end)
 
 local RerollPage = Window:CreatePage("RerollStatsView")
 
-Window:CreateActionButton(shopSubTray, "Open Reroll & Stats", 184, Color3.fromRGB(255, 110, 190), Color3.fromRGB(235, 60, 150), function()
+Window:CreateActionButton(shopSubTray, "Open Reroll & Stats", 0, Color3.fromRGB(255, 110, 190), Color3.fromRGB(235, 60, 150), function()
     RerollPage.Show()
+end)
+
+Window:CreateActionButton(shopSubTray, "Claim Quests", 46, Color3.fromRGB(130, 240, 215), Color3.fromRGB(45, 200, 165), function()
+    claimQuestsOnce()
+end)
+
+Window:CreateActionButton(shopSubTray, "Claim Battlepass", 92, Color3.fromRGB(255, 215, 110), Color3.fromRGB(245, 175, 45), function()
+    claimBattlepassOnce()
 end)
 
 -- ========================================================

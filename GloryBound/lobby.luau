@@ -313,7 +313,7 @@ end
 local Window = Library.CreateWindow({
     Title = "GLORY BOUND - AUTO FARM",
     Name = "BehindTheDark_GloryBound",
-    Size = UDim2.fromOffset(560, 330),
+    Size = UDim2.fromOffset(560, 365),
     OnUnload = function()
         Controller.Running = false
         for _, conn in ipairs(connections) do
@@ -326,8 +326,11 @@ local Window = Library.CreateWindow({
 })
 Controller.Gui = Window.Gui
 
+local mainTab = Window:CreateTab("Main")
+local miscTab = Window:CreateTab("Misc")
+
 -- LEFT COLUMN: Controls
-Window:CreateToggle("Left", "Auto Train", 0, {
+mainTab:CreateToggle("Left", "Auto Train", 0, {
     On = Color3.fromRGB(115, 245, 85),
     Off = Color3.fromRGB(120, 120, 130)
 }, autoTrain, function(v)
@@ -341,7 +344,7 @@ Window:CreateToggle("Left", "Auto Train", 0, {
     end
 end)
 
-Window:CreateDropdown("Left", "Equipment", 48, { "1.5x Barbells", "1x Dumbbells" }, "1.5x Barbells", 30, function(selected)
+mainTab:CreateDropdown("Left", "Equipment", 48, { "1.5x Barbells", "1x Dumbbells" }, "1.5x Barbells", 30, function(selected)
     if selected == "1.5x Barbells" then
         equipmentMode = "1.5x"
     else
@@ -356,14 +359,14 @@ Window:CreateDropdown("Left", "Equipment", 48, { "1.5x Barbells", "1x Dumbbells"
     end
 end)
 
-Window:CreateToggle("Left", "Auto Rebirth (Max 50)", 96, {
+mainTab:CreateToggle("Left", "Auto Rebirth (Max 50)", 96, {
     On = Color3.fromRGB(245, 185, 45),
     Off = Color3.fromRGB(120, 120, 130)
 }, autoRebirth, function(v)
     autoRebirth = v
 end)
 
-Window:CreateActionButton("Left", "Unload Script", 144,
+miscTab:CreateActionButton("Left", "Unload Script", 0,
     Color3.fromRGB(255, 100, 100),
     Color3.fromRGB(210, 45, 60),
     function()
@@ -382,7 +385,7 @@ Window:CreateActionButton("Left", "Unload Script", 144,
 )
 
 -- RIGHT COLUMN: Live Stats & Status Card
-local rightParent = Window:GetColumn("Right")
+local rightParent = mainTab:GetColumn("Right")
 
 local statsCard = Instance.new("Frame")
 statsCard.Name = "StatsCard"

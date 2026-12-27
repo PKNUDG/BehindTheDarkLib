@@ -180,37 +180,40 @@ end
 local win = Library.CreateWindow({
 	Title = "NS Radar",
 	Name = "NS_RadarHub",
-	Size = UDim2.fromOffset(620, 400),
+	Size = UDim2.fromOffset(620, 430),
 	OnUnload = cleanupAll,
 })
+
+local espTab = win:CreateTab("ESP")
+local miscTab = win:CreateTab("Misc")
 
 local toggleColors = {
 	On = Color3.fromRGB(115, 245, 85),
 	Off = Color3.fromRGB(175, 175, 185),
 }
 
--- Left Column: 4 category toggles + Menu button
-win:CreateToggle("Left", "Player", 4, toggleColors, config.showPlayer, function(val)
+-- Left Column: 4 category toggles
+espTab:CreateToggle("Left", "Player", 4, toggleColors, config.showPlayer, function(val)
 	config.showPlayer = val
 	updateHud()
 end)
 
-win:CreateToggle("Left", "NPC", 54, toggleColors, config.showNPC, function(val)
+espTab:CreateToggle("Left", "NPC", 54, toggleColors, config.showNPC, function(val)
 	config.showNPC = val
 	updateHud()
 end)
 
-win:CreateToggle("Left", "Rubber", 104, toggleColors, config.showRubber, function(val)
+espTab:CreateToggle("Left", "Rubber", 104, toggleColors, config.showRubber, function(val)
 	config.showRubber = val
 	updateHud()
 end)
 
-win:CreateToggle("Left", "Fruit (Rare)", 154, toggleColors, config.showFruit, function(val)
+espTab:CreateToggle("Left", "Fruit (Rare)", 154, toggleColors, config.showFruit, function(val)
 	config.showFruit = val
 	updateHud()
 end)
 
-win:CreateActionButton("Left", "Hide / Show (RShift)", 204, Color3.fromRGB(195, 150, 250), Color3.fromRGB(62, 22, 98), function()
+miscTab:CreateActionButton("Left", "Hide / Show (RShift)", 4, Color3.fromRGB(195, 150, 250), Color3.fromRGB(62, 22, 98), function()
 	if win.ToggleVisibility then
 		win:ToggleVisibility()
 	end
@@ -218,7 +221,7 @@ end)
 
 -- Right Column: Row 1 (3-column mini toggles: Line | Box | Dist), Row 2 (Best Fruit), Row 3 (100-1000m Slider)
 do
-	local rightCol = win:GetColumn("Right")
+	local rightCol = espTab:GetColumn("Right")
 
 	local function createMiniToggle(text, xScale, wScale, yPos, default, callback)
 		local state = default
@@ -279,13 +282,13 @@ do
 end
 
 -- Row 2: Best Fruit toggle
-win:CreateToggle("Right", "Best Fruit", 52, toggleColors, config.onlyBestFruit, function(val)
+espTab:CreateToggle("Right", "Best Fruit", 52, toggleColors, config.onlyBestFruit, function(val)
 	config.onlyBestFruit = val
 end)
 
 -- Row 3: Custom 3D Cartoon Slider (100m - 1000m) matching BehindTheDarkLib style
 do
-	local rightCol = win:GetColumn("Right")
+	local rightCol = espTab:GetColumn("Right")
 	local minVal, maxVal = 100, 1000
 
 	local sShadow = Instance.new("Frame")

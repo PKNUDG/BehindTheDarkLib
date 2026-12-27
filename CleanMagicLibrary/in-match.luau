@@ -113,10 +113,6 @@ local ALL_SPELL_IDS = {
 
 local FAST_AUTO_SKILL_DEFAULTS = {
     ShelfFill = true,
-    Cloning = true,
-    Volley = true,
-    OwlFlock = true,
-    March = true,
     Echo = true,
 }
 
@@ -151,9 +147,10 @@ local function sanitizeOrder(saved: any, defaults: { string }): { string }
 end
 
 local DefaultConfig = {
+    SettingsVersion = 3,
     AutoFarm = false,     -- ฟาร์มหนังสือส่งตู้
     AutoGems = false,     -- ฟาร์มเก็บเพชร (แยกปุ่มอิสระ)
-    AutoSkill = false,    -- กดใช้สกิลอัตโนมัติ (เฉพาะสกิลที่ติดตั้ง)
+    AutoSkill = true,     -- กดใช้สกิลอัตโนมัติ (เฉพาะ ShelfFill + Echo)
     BookESP = false,      -- Dynamic Series Book & Shelf ESP
     AutoUpgrade = false,  -- อัปเกรดอัตโนมัติ
     AggressiveMode = true, -- โหมดยิง remote ขนาน (เร็วสุด)
@@ -166,17 +163,17 @@ local DefaultConfig = {
     PowerUpCheckboxes = {
         ["Reach"] = true,
         ["Extension"] = true,
-        ["Owls"] = true,
+        ["Owls"] = false,
         ["Haste"] = true,
         ["Levitation"] = true
     },
     SpellCheckboxes = {
         ["ShelfFill"] = true,
         ["Echo"] = true,
-        ["Cloning"] = true,
-        ["Volley"] = true,
-        ["OwlFlock"] = true,
-        ["March"] = true,
+        ["Cloning"] = false,
+        ["Volley"] = false,
+        ["OwlFlock"] = false,
+        ["March"] = false,
         ["Summon"] = false,
         ["Vortex"] = false,
         ["Sort"] = false,
@@ -223,6 +220,20 @@ local function loadConfig()
                 Config.SpellOrder = sanitizeOrder(Config.SpellOrder, ALL_SPELL_IDS)
                 Config.PowerUpCheckboxes = Config.PowerUpCheckboxes or DefaultConfig.PowerUpCheckboxes
                 Config.SpellCheckboxes = Config.SpellCheckboxes or DefaultConfig.SpellCheckboxes
+                if parsed.SettingsVersion ~= DefaultConfig.SettingsVersion then
+                    Config.SettingsVersion = DefaultConfig.SettingsVersion
+                    Config.AutoSkill = true
+                    Config.AutoSkillCheckboxes = { ShelfFill = true, Echo = true }
+                    Config.AutoSkillOrder = { "ShelfFill", "Echo" }
+                    Config.PowerUpCheckboxes["Owls"] = false
+                    Config.SpellCheckboxes["Cloning"] = false
+                    Config.SpellCheckboxes["OwlFlock"] = false
+                    Config.SpellCheckboxes["Volley"] = false
+                    Config.SpellCheckboxes["March"] = false
+                    Config.SpellCheckboxes["ShelfFill"] = true
+                    Config.SpellCheckboxes["Echo"] = true
+                    saveConfig()
+                end
             end
         end
     end
@@ -808,9 +819,10 @@ local function flushZap()
 end
 
 local Window: any = nil
+local is3DOffState = false
 
 local function is3DDisabled(): boolean
-    return Window ~= nil and Window.BlackoutFrame ~= nil and Window.BlackoutFrame.Visible == true
+    return is3DOffState
 end
 
 -- ยิง Remote ขนาน n ตัวแล้วรอให้ครบ (กัน Zap queue เกิน 256)
@@ -1747,21 +1759,29 @@ local function triggerSkillSlot(slot: number, spellId: string?, targetShelf: Bas
     end
 end
 
--- หาตู้ที่ยังว่าง หรือมีหนังสือน้อยที่สุดเพื่อเล็งใช้ Shelf Fill Charm
+-- หาตู้ที่ไม่มีหนังสือ (0 เล่ม) หรือมีหนังสือน้อยที่สุดเสมอ เพื่อเล็งใช้ Shelf Fill Charm
+local recentShelfFilled: { [Instance]: number } = setmetatable({}, { __mode = "k" })
+
 local function getLowestShelf(): BasePart?
     local shelves = getShelves()
     local bestShelf = nil
     local minPlaced = math.huge
     local targetCopies = getTargetCopies()
     local placedCache = {}
+    local now = os.clock()
 
     for _, sh in ipairs(shelves) do
         local series = sh:GetAttribute("Series")
         if series then
-            local placed = getPlacedForSeries(series, placedCache)
-            if placed < targetCopies and placed < minPlaced then
-                minPlaced = placed
-                bestShelf = sh
+            local lastFill = recentShelfFilled[sh]
+            if not lastFill or (now - lastFill) > 2.0 then
+                local placed = getPlacedForSeries(series, placedCache)
+                if placed < targetCopies then
+                    if placed < minPlaced or (placed == minPlaced and series ~= currentTargetSeries) then
+                        minPlaced = placed
+                        bestShelf = sh
+                    end
+                end
             end
         end
     end
@@ -1786,6 +1806,17 @@ local function getSpellReadyAt(spellId: string): number
     return ready
 end
 
+local function syncGameReadyAt(spellId: string, readyTime: number?)
+    if Charm and SpellsState and SpellsState.ReadyAt then
+        pcall(function()
+            local cur = Charm.peek(SpellsState.ReadyAt)
+            local nextMap = type(cur) == "table" and table.clone(cur) or {}
+            nextMap[spellId] = readyTime
+            SpellsState.ReadyAt(nextMap)
+        end)
+    end
+end
+
 local function castSpellDirect(spellId: string, pos: Vector3?, target: Instance?): string?
     if not Network or not Network.castSpell or type(Network.castSpell.call) ~= "function" then
         return nil
@@ -1800,21 +1831,66 @@ local function castSpellDirect(spellId: string, pos: Vector3?, target: Instance?
     end)
     if not ok or type(res) ~= "table" then return nil end
     if res.status == "Cooldown" and type(res.remaining) == "number" then
-        localSpellReadyAt[spellId] = os.clock() + res.remaining
+        local t = os.clock() + res.remaining
+        localSpellReadyAt[spellId] = t
+        syncGameReadyAt(spellId, t)
     elseif res.status == "Ok" then
-        -- กันยิงซ้ำระหว่างรอ server replicate ReadyAt
-        localSpellReadyAt[spellId] = os.clock() + 1.0
+        local cd = type(res.cooldown) == "number" and res.cooldown or 1.0
+        local t = os.clock() + cd
+        if spellId == "Echo" then
+            -- Echo รีเซ็ตคูลดาวน์สกิลอื่นทั้งหมดทันที: ล้าง cache คูลดาวน์ของสกิลอื่นเพื่อยิง ShelfFill ซ้ำ 0ms!
+            table.clear(localSpellReadyAt)
+            localSpellReadyAt["Echo"] = t
+            if Charm and SpellsState and SpellsState.ReadyAt then
+                pcall(function()
+                    SpellsState.ReadyAt({ Echo = t })
+                end)
+            end
+            print(string.format("[Clean Magic] Auto Skill: Echo (Refreshed all cooldowns, CD %.0fs)", cd))
+        else
+            localSpellReadyAt[spellId] = t
+            syncGameReadyAt(spellId, t)
+            local targetName = (target and target:GetAttribute("Series")) or ""
+            print(string.format("[Clean Magic] Auto Skill: %s %s (CD %.0fs)", spellId, targetName ~= "" and ("-> " .. targetName) or "", cd))
+        end
     elseif res.status == "Locked" then
         localSpellReadyAt[spellId] = os.clock() + 2.0
     elseif res.status == "Busy" then
-        localSpellReadyAt[spellId] = os.clock() + 0.5
+        localSpellReadyAt[spellId] = os.clock() + 0.15
     end
     return res.status
 end
 
+local function castShelfFillFast(root: BasePart?): boolean
+    local targetShelf = getLowestShelf()
+    if not targetShelf then return false end
+    local st = castSpellDirect("ShelfFill", targetShelf.Position, targetShelf)
+    if st == "Ok" then
+        recentShelfFilled[targetShelf] = os.clock()
+        return true
+    elseif st == "TooFar" and root then
+        local savedCF = root.CFrame
+        acquireWarpLock()
+        local okWarp = false
+        pcall(function()
+            root.CFrame = getShelfFrontCFrame(targetShelf)
+            task.wait(0.14)
+            local st2 = castSpellDirect("ShelfFill", targetShelf.Position, targetShelf)
+            if st2 == "Ok" then
+                recentShelfFilled[targetShelf] = os.clock()
+                okWarp = true
+            end
+            root.CFrame = savedCF
+        end)
+        releaseWarpLock()
+        return okWarp
+    end
+    return false
+end
+
 task.spawn(function()
     while ScriptInstance.Running and _G.CleanMagic_CurrentToken == currentToken do
-        task.wait(0.12)
+        task.wait(Config.AutoSkill and 0.03 or 0.25)
         if Config.AutoSkill then
             if os.clock() - equippedStamp > 5 then
                 refreshEquippedSkills()
@@ -1833,29 +1909,19 @@ task.spawn(function()
                     if isChecked and not sk.isPassive and now >= getSpellReadyAt(sk.id) then
                         local root = getRootPart()
                         if sk.id == "ShelfFill" then
-                            local targetShelf = getLowestShelf()
-                            if targetShelf then
-                                local st = castSpellDirect(sk.id, targetShelf.Position, targetShelf)
-                                if st == "TooFar" and root then
-                                    local savedCF = root.CFrame
-                                    acquireWarpLock()
-                                    pcall(function()
-                                        root.CFrame = getShelfFrontCFrame(targetShelf)
-                                        task.wait(0.18)
-                                        castSpellDirect(sk.id, targetShelf.Position, targetShelf)
-                                        root.CFrame = savedCF
-                                    end)
-                                    releaseWarpLock()
-                                end
+                            castShelfFillFast(root)
+                        elseif sk.id == "Echo" then
+                            local st = castSpellDirect("Echo", root and root.Position or nil, nil)
+                            -- หลัง Echo รีเซ็ตคูลดาวน์สำเร็จ ให้ยิง ShelfFill ซ้ำทันที 0ms ในรอบเดียวกัน!
+                            if st == "Ok" and Config.AutoSkillCheckboxes["ShelfFill"] then
+                                castShelfFillFast(root)
                             end
                         else
                             local st = castSpellDirect(sk.id, root and root.Position or nil, nil)
                             if not st then
-                                -- Fallback กรณีเกมไม่มี castSpell remote
                                 triggerSkillSlot(sk.slot, sk.id, nil)
                             end
                         end
-                        task.wait(0.04)
                     end
                 end
             end
@@ -1869,7 +1935,7 @@ end)
 Window = Library:CreateWindow({
     Title = "CLEAN THE MAGIC",
     Name = GUI_NAME,
-    Size = UDim2.fromOffset(660, 440),
+    Size = UDim2.fromOffset(660, 480),
     OnUnload = function()
         ScriptInstance.Running = false
         Config.AutoFarm = false
@@ -1884,6 +1950,9 @@ Window = Library:CreateWindow({
     end
 })
 
+local mainTab = Window:CreateTab("Main")
+local extraTab = Window:CreateTab("ESP & Skills")
+
 ScriptInstance.Cleanup = function()
     pcall(function()
         if Window.Gui then Window.Gui:Destroy() end
@@ -1895,14 +1964,23 @@ ScriptInstance.Cleanup = function()
     if root then root.Anchored = false end
 end
 
-local leftCol = Window:GetColumn("Left")
-local rightCol = Window:GetColumn("Right")
+pcall(function()
+    if Window and Window.BlackoutFrame then
+        is3DOffState = (Window.BlackoutFrame.Visible == true)
+        Window.BlackoutFrame:GetPropertyChangedSignal("Visible"):Connect(function()
+            is3DOffState = (Window.BlackoutFrame.Visible == true)
+        end)
+    end
+end)
+
+local leftCol = mainTab:GetColumn("Left")
+local rightCol = mainTab:GetColumn("Right")
 
 -- --------------------------------------------------------
 -- คอลัมน์ซ้าย: TOGGLES & AUTOMATION CONTROLS
 -- --------------------------------------------------------
 -- 1. Main Toggle: Auto Books
-Window:CreateToggle("Left", "Auto Farm (Books)", 0, {
+mainTab:CreateToggle("Left", "Auto Farm (Books)", 0, {
     On = Color3.fromRGB(0, 230, 150),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AutoFarm, function(enabled)
@@ -1916,7 +1994,7 @@ Window:CreateToggle("Left", "Auto Farm (Books)", 0, {
 end)
 
 -- 2. Toggle: Auto Gems (แยกปุ่มอิสระ)
-Window:CreateToggle("Left", "Auto Collect Gems", 46, {
+mainTab:CreateToggle("Left", "Auto Collect Gems", 46, {
     On = Color3.fromRGB(80, 200, 255),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AutoGems, function(enabled)
@@ -1926,7 +2004,7 @@ Window:CreateToggle("Left", "Auto Collect Gems", 46, {
 end)
 
 -- 3. Toggle: Dynamic Book ESP (ถือเล่มไหนขึ้นเฉพาะซีรีส์นั้น)
-Window:CreateToggle("Left", "Dynamic Book & Shelf ESP", 92, {
+extraTab:CreateToggle("Left", "Dynamic Book & Shelf ESP", 0, {
     On = Color3.fromRGB(150, 100, 255),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.BookESP, function(enabled)
@@ -1940,7 +2018,7 @@ Window:CreateToggle("Left", "Dynamic Book & Shelf ESP", 92, {
 end)
 
 -- 4. Toggle: Auto Upgrade Master
-Window:CreateToggle("Left", "Auto Upgrade (Points)", 138, {
+extraTab:CreateToggle("Left", "Auto Upgrade (Points)", 46, {
     On = Color3.fromRGB(255, 170, 40),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AutoUpgrade, function(enabled)
@@ -1950,7 +2028,7 @@ Window:CreateToggle("Left", "Auto Upgrade (Points)", 138, {
 end)
 
 -- 5. Toggle: Auto Skill (Cast Equipped Skills)
-Window:CreateToggle("Left", "Auto Use Skills (Equipped)", 184, {
+extraTab:CreateToggle("Left", "Auto Use Skills (Equipped)", 92, {
     On = Color3.fromRGB(240, 90, 140),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AutoSkill, function(enabled)
@@ -1960,7 +2038,7 @@ Window:CreateToggle("Left", "Auto Use Skills (Equipped)", 184, {
 end)
 
 -- 6. Toggle: Aggressive Pipeline (ยิง remote ขนาน + ไม่วาร์ป = เร็วสุด)
-Window:CreateToggle("Left", "Aggressive Pipeline (Fastest)", 230, {
+mainTab:CreateToggle("Left", "Aggressive Pipeline (Fastest)", 92, {
     On = Color3.fromRGB(255, 90, 60),
     Off = Color3.fromRGB(120, 120, 130)
 }, Config.AggressiveMode, function(enabled)
@@ -1976,7 +2054,7 @@ end
 
 local afterRunRow = Instance.new("Frame")
 afterRunRow.Size = UDim2.new(1, 0, 0, 44)
-afterRunRow.Position = UDim2.fromOffset(0, 276)
+afterRunRow.Position = UDim2.fromOffset(0, 142)
 afterRunRow.BackgroundTransparency = 1
 afterRunRow.Parent = leftCol
 
