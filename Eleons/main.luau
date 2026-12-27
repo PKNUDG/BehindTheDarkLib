@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -131,6 +132,9 @@ local states = {
     AutoBattle = false,
     BattleMode = "Smart Fight", -- "Smart Fight" | "Auto Catch" | "Run"
     CatchHud = true,
+    AutoFarmWild = false,
+    AutoVictory = true,
+    AutoHeal = true,
     AutoClaimChests = false,
     AutoSkip = false,
     ChestESP = false,
@@ -380,16 +384,10 @@ mainTab:CreateToggle("Left", "Show Catch % HUD", 98, toggleColors, states.CatchH
     updateStatus()
 end)
 
-mainTab:CreateActionButton("Left", "TP Lobby: Incubator", 148, Color3.fromRGB(16, 130, 190), Color3.fromRGB(55, 200, 255), function()
-    task.spawn(function()
-        local nodes = getNodes()
-        if not nodes then return end
-        local ok, success, msg = pcall(function()
-            return nodes.get("LOBBY_STATION_TRAVEL"):request("Incubator"):Wait()
-        end)
-        states.LastAction = (ok and success) and "Traveled: Incubator" or tostring(msg or "Travel Failed")
-        updateStatus()
-    end)
+mainTab:CreateToggle("Left", "Auto Farm Wild (Grass)", 148, toggleColors, states.AutoFarmWild, function(val)
+    states.AutoFarmWild = val
+    states.LastAction = val and "Auto Farm Wild ON" or "Auto Farm Wild OFF"
+    updateStatus()
 end)
 
 do
@@ -520,6 +518,11 @@ autoTab:CreateToggle("Left", "Auto Skip Dialog & Cutscene", 100, toggleColors, s
     updateStatus()
 end)
 
+autoTab:CreateToggle("Left", "Auto Victory Continue", 150, toggleColors, states.AutoVictory, function(val)
+    states.AutoVictory = val
+    updateStatus()
+end)
+
 autoTab:CreateActionButton("Right", "Collect All Mail", 0, Color3.fromRGB(45, 165, 120), Color3.fromRGB(80, 225, 165), function()
     task.spawn(function()
         local nodes = getNodes()
@@ -532,26 +535,85 @@ autoTab:CreateActionButton("Right", "Collect All Mail", 0, Color3.fromRGB(45, 16
     end)
 end)
 
-autoTab:CreateActionButton("Right", "TP Lobby: Crafting", 50, Color3.fromRGB(140, 80, 210), Color3.fromRGB(185, 125, 250), function()
-    task.spawn(function()
-        local nodes = getNodes()
-        if not nodes then return end
-        local ok, success, msg = pcall(function()
-            return nodes.get("LOBBY_STATION_TRAVEL"):request("Crafting"):Wait()
-        end)
-        states.LastAction = (ok and success) and "Traveled: Crafting" or tostring(msg or "Travel Failed")
-        updateStatus()
-    end)
+autoTab:CreateToggle("Right", "Auto Heal (Skill/HP Low)", 50, toggleColors, states.AutoHeal, function(val)
+    states.AutoHeal = val
+    updateStatus()
 end)
 
-autoTab:CreateActionButton("Right", "TP Lobby: SP Reroll", 100, Color3.fromRGB(140, 80, 210), Color3.fromRGB(185, 125, 250), function()
+local healingBusy = false
+local needsHealFlag = false
+local function performHealOnce()
+    if healingBusy then return end
+    healingBusy = true
+    task.spawn(function()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then
+            healingBusy = false
+            return
+        end
+        local savedCF = hrp.CFrame
+        local healed = false
+
+        -- 1. Try enabled RouteHealerPrompt
+        for _, p in ipairs(CollectionService:GetTagged("RouteHealerPrompt")) do
+            if p:IsA("ProximityPrompt") and p.Enabled and p.ObjectText == "" then
+                local part = p:FindFirstAncestorWhichIsA("BasePart")
+                if part then
+                    states.LastAction = "Healing (Route Healer)..."
+                    updateStatus()
+                    hrp.CFrame = part.CFrame * CFrame.new(0, 2, 4)
+                    task.wait(1.0)
+                    if type(fireproximityprompt) == "function" then
+                        pcall(fireproximityprompt, p)
+                    end
+                    task.wait(1.2)
+                    healed = true
+                    break
+                end
+            end
+        end
+
+        -- 2. Fallback: Town HealPadVolume
+        if not healed then
+            local town = workspace:FindFirstChild("G1_Town")
+            local twn = town and town:FindFirstChild("Twn_01")
+            local vols = twn and twn:FindFirstChild("Volumes")
+            local pad = vols and vols:FindFirstChild("HealPadVolume")
+            if pad then
+                local okP, cf = pcall(function() return pad:GetPivot() end)
+                if okP then
+                    states.LastAction = "Healing (Town Pad)..."
+                    updateStatus()
+                    hrp.CFrame = cf * CFrame.new(0, 3, 0)
+                    task.wait(2.2)
+                    healed = true
+                end
+            end
+        end
+
+        if hrp and hrp.Parent then
+            hrp.CFrame = savedCF
+        end
+        needsHealFlag = false
+        states.LastAction = healed and "Healed & Skills Reset!" or "Heal Point Not Found"
+        updateStatus()
+        healingBusy = false
+    end)
+end
+
+autoTab:CreateActionButton("Right", "Heal Now (TP)", 100, Color3.fromRGB(70, 200, 120), Color3.fromRGB(110, 245, 155), function()
+    performHealOnce()
+end)
+
+autoTab:CreateActionButton("Right", "TP Lobby: Incubator", 150, Color3.fromRGB(16, 130, 190), Color3.fromRGB(55, 200, 255), function()
     task.spawn(function()
         local nodes = getNodes()
         if not nodes then return end
         local ok, success, msg = pcall(function()
-            return nodes.get("LOBBY_STATION_TRAVEL"):request("SPReroll"):Wait()
+            return nodes.get("LOBBY_STATION_TRAVEL"):request("Incubator"):Wait()
         end)
-        states.LastAction = (ok and success) and "Traveled: SPReroll" or tostring(msg or "Travel Failed")
+        states.LastAction = (ok and success) and "Traveled: Incubator" or tostring(msg or "Travel Failed")
         updateStatus()
     end)
 end)
@@ -1010,6 +1072,7 @@ task.spawn(function()
                             end
                         end
                         if bestSkill then return bestSkill end
+                        needsHealFlag = true
                         for _, o in ipairs(opts) do
                             if o.Kind ~= "Item" and o.Kind ~= "Capture" then return o end
                         end
@@ -1028,6 +1091,99 @@ task.spawn(function()
                     end
                 end
             end)
+        end
+
+        -- Auto Victory Continue (Click ContinueButton after battle)
+        if states.AutoVictory then
+            local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            local vic = pGui and pGui:FindFirstChild("VictoryScreen")
+            if vic and vic:IsA("ScreenGui") and vic.Enabled then
+                local contContainer = vic:FindFirstChild("ContinueButton", true)
+                local btn = (contContainer and contContainer:IsA("GuiButton") and contContainer)
+                    or (contContainer and contContainer:FindFirstChildWhichIsA("GuiButton", true))
+                if btn and type(firesignal) == "function" then
+                    pcall(firesignal, btn.Activated)
+                    pcall(firesignal, btn.MouseButton1Click)
+                    states.LastAction = "Victory: Clicked Continue"
+                end
+            end
+        end
+
+        -- Auto Heal Check when out of battle
+        if states.AutoHeal and not sess and not healingBusy and not claimingChestsBusy then
+            local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            local vic = pGui and pGui:FindFirstChild("VictoryScreen")
+            if not (vic and vic:IsA("ScreenGui") and vic.Enabled) then
+                local lowHpOrFainted = false
+                pcall(function()
+                    local ClientData = require(ReplicatedStorage.Client.Modules.ClientData)
+                    local cd = ClientData.WaitFor()
+                    local p1 = cd and cd.EleonInventory and cd.EleonInventory:GetPartySlotEleonData(1)
+                    if p1 then
+                        local hp = tonumber(p1.Hp or p1.Health) or 1
+                        local maxHp = tonumber(p1.MaxHp or p1.MaxHealth) or 1
+                        if p1.Fainted or hp <= 0 or (maxHp > 0 and hp / maxHp <= 0.25) then
+                            lowHpOrFainted = true
+                        end
+                    end
+                end)
+                if needsHealFlag or lowHpOrFainted then
+                    performHealOnce()
+                end
+            end
+        end
+
+        -- Auto Farm Wild (Walk to ShakingGrass '!' or nearest WildEncounter grass)
+        if states.AutoFarmWild and not sess and not healingBusy and not claimingChestsBusy then
+            local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            local vic = pGui and pGui:FindFirstChild("VictoryScreen")
+            local dlg = pGui and pGui:FindFirstChild("DialogueGui")
+            local busyUi = (vic and vic:IsA("ScreenGui") and vic.Enabled) or (dlg and dlg:IsA("ScreenGui") and dlg.Enabled)
+            if not busyUi then
+                local char = LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if hum and hrp and hum.Health > 0 then
+                    local bestPos: Vector3? = nil
+                    local bestDist = 140
+                    for _, d in ipairs(workspace:GetDescendants()) do
+                        if d:IsA("BillboardGui") and d.Name == "ShakingGrass" and d.Enabled and d.Adornee then
+                            local okP, cf = pcall(function() return (d.Adornee :: any):GetPivot() end)
+                            local p = okP and cf.Position or (d.Adornee:IsA("BasePart") and d.Adornee.Position or nil)
+                            if p then
+                                local dist = (p - hrp.Position).Magnitude
+                                if dist < bestDist then
+                                    bestDist = dist
+                                    bestPos = p
+                                end
+                            end
+                        end
+                    end
+
+                    if bestPos then
+                        hum:MoveTo(bestPos)
+                        states.LastAction = string.format("Walking to ! (%.0fm)", bestDist)
+                    else
+                        -- Move inside nearest WildEncounter patch to trigger ShakingGrass
+                        local nearPatch, nearDist = nil, 250
+                        for _, patch in ipairs(CollectionService:GetTagged("WildEncounter")) do
+                            local okP, cf = pcall(function() return patch:GetPivot() end)
+                            if okP then
+                                local dist = (cf.Position - hrp.Position).Magnitude
+                                if dist < nearDist then
+                                    nearDist = dist
+                                    nearPatch = cf.Position
+                                end
+                            end
+                        end
+                        if nearPatch then
+                            local offset = Vector3.new(math.sin(now * 2) * 8, 0, math.cos(now * 2) * 8)
+                            hum:MoveTo(nearPatch + offset)
+                            states.LastAction = "Searching Grass..."
+                        end
+                    end
+                end
+            end
         end
 
         -- Auto Skip Dialog & Cutscenes
