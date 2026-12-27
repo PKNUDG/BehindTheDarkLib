@@ -103,13 +103,15 @@ local function cleanup()
         _G.BehindTheDark_EleonsInstance = nil
     end
     pcall(function()
-        local old = CoreGui:FindFirstChild("BehindTheDark_Eleons")
-        if old then old:Destroy() end
-        if type(gethui) == "function" then
-            local hui = gethui()
-            if hui then
-                local oldHui = hui:FindFirstChild("BehindTheDark_Eleons")
-                if oldHui then oldHui:Destroy() end
+        for _, name in ipairs({ "BehindTheDark_Eleons", "BehindTheDark_EleonsCatchHud" }) do
+            local old = CoreGui:FindFirstChild(name)
+            if old then old:Destroy() end
+            if type(gethui) == "function" then
+                local hui = gethui()
+                if hui then
+                    local oldHui = hui:FindFirstChild(name)
+                    if oldHui then oldHui:Destroy() end
+                end
             end
         end
     end)
@@ -127,9 +129,9 @@ local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/PKNUD
 -- ========================================================
 local states = {
     AutoBattle = false,
-    BattleMode = "Fight", -- "Fight" | "Run"
+    BattleMode = "Smart Fight", -- "Smart Fight" | "Auto Catch" | "Run"
+    CatchHud = true,
     AutoClaimChests = false,
-    AutoClaimMail = false,
     AutoSkip = false,
     ChestESP = false,
     EleonESP = false,
@@ -150,12 +152,18 @@ local function getNodes()
 end
 
 local function getBattleModules()
-    local ok, cbs, fli = pcall(function()
+    local ok, cbs, fli, vq, lco, gd, uet, cu = pcall(function()
         local b = ReplicatedStorage.Client.Systems.Battle.Session
-        return require(b.ClientBattleSession), require(b.FirstLegalInput)
+        return require(b.ClientBattleSession),
+            require(b.FirstLegalInput),
+            require(b.ViewQuery),
+            require(ReplicatedStorage.Shared.Modules.Battle.Contracts.LegalChoiceOptions),
+            require(ReplicatedStorage.Shared.GameData),
+            require(ReplicatedStorage.Shared.Utils.EleonUtils.UtilEleonType),
+            require(ReplicatedStorage.Shared.Modules.Battle.CaptureUtils)
     end)
-    if ok then return cbs, fli end
-    return nil, nil
+    if ok then return cbs, fli, vq, lco, gd, uet, cu end
+    return nil
 end
 
 local statusLabelRef: TextLabel? = nil
@@ -355,31 +363,24 @@ local toggleColors = {
 }
 
 -- ─── TAB 1 : MAIN (BATTLE & TRAVEL & STATUS) ─────────────
-mainTab:CreateToggle("Left", "Auto Battle", 0, toggleColors, states.AutoBattle, function(val)
+mainTab:CreateToggle("Left", "Auto Battle (Smart AI)", 0, toggleColors, states.AutoBattle, function(val)
     states.AutoBattle = val
     states.LastAction = val and ("Auto Battle ON (" .. states.BattleMode .. ")") or "Auto Battle OFF"
     updateStatus()
 end)
 
-mainTab:CreateDropdown("Left", "Battle Mode", 50, { "Fight", "Run" }, states.BattleMode, 20, function(val)
+mainTab:CreateDropdown("Left", "Battle Mode", 48, { "Smart Fight", "Auto Catch", "Run" }, states.BattleMode, 20, function(val)
     states.BattleMode = tostring(val)
     states.LastAction = "Battle Mode: " .. states.BattleMode
     updateStatus()
 end)
 
-mainTab:CreateActionButton("Left", "Collect All Mail", 104, Color3.fromRGB(45, 165, 120), Color3.fromRGB(80, 225, 165), function()
-    task.spawn(function()
-        local nodes = getNodes()
-        if not nodes then return end
-        local ok, success, msg = pcall(function()
-            return nodes.get("ITEM_MAIL_COLLECT_ALL"):request():Wait()
-        end)
-        states.LastAction = (ok and success) and "Mail Collected!" or tostring(msg or "No Mail")
-        updateStatus()
-    end)
+mainTab:CreateToggle("Left", "Show Catch % HUD", 98, toggleColors, states.CatchHud, function(val)
+    states.CatchHud = val
+    updateStatus()
 end)
 
-mainTab:CreateActionButton("Left", "TP Lobby: Incubator", 154, Color3.fromRGB(16, 130, 190), Color3.fromRGB(55, 200, 255), function()
+mainTab:CreateActionButton("Left", "TP Lobby: Incubator", 148, Color3.fromRGB(16, 130, 190), Color3.fromRGB(55, 200, 255), function()
     task.spawn(function()
         local nodes = getNodes()
         if not nodes then return end
@@ -423,24 +424,47 @@ do
 end
 
 -- ─── TAB 2 : AUTO (CHESTS & MAIL) ────────────────────────
+local function getReadyChests(): {Instance}
+    local chests = workspace:FindFirstChild("_LocalChestModels")
+    if not chests then return {} end
+    local pd = nil
+    pcall(function()
+        local PD = require(ReplicatedStorage.Shared.PlayerData)
+        pd = PD.Find and PD.Find() or PD.WaitForLocalPlayer()
+    end)
+    local cp = (pd and pd.chestProgress) or {}
+    local ready = {}
+    for _, chest in ipairs(chests:GetChildren()) do
+        if cp[chest.Name] == nil then
+            table.insert(ready, chest)
+        end
+    end
+    return ready
+end
+
 local claimingChestsBusy = false
 local function claimAllChestsOnce()
     if claimingChestsBusy then return end
     claimingChestsBusy = true
     task.spawn(function()
         local nodes = getNodes()
-        local chests = workspace:FindFirstChild("_LocalChestModels")
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if not nodes or not chests or not hrp then
+        if not nodes or not hrp then
+            claimingChestsBusy = false
+            return
+        end
+        local readyChests = getReadyChests()
+        if #readyChests == 0 then
+            states.LastAction = "Chests: 0 ready (All Claimed)"
+            updateStatus()
             claimingChestsBusy = false
             return
         end
         local savedCF = hrp.CFrame
         local claimed = 0
-        for _, chest in ipairs(chests:GetChildren()) do
+        for _, chest in ipairs(readyChests) do
             if not Controller.Running then break end
-            if not (states.AutoClaimChests or claimingChestsBusy) then break end
             local cbs = getBattleModules()
             if cbs and cbs.current and cbs.current() then
                 states.LastAction = "Paused chests (In Battle)"
@@ -449,34 +473,36 @@ local function claimAllChestsOnce()
             end
             local okPivot, cf = pcall(function() return chest:GetPivot() end)
             if okPivot and hrp and hrp.Parent then
-                hrp.CFrame = cf * CFrame.new(0, 3, 4)
-                task.wait(0.85)
-                local okReq, resOk = pcall(function()
+                hrp.CFrame = cf * CFrame.new(0, 2, 3)
+                task.wait(1.1)
+                local okReq, resOk, reason = pcall(function()
                     return nodes.get("CHEST_CLAIM"):request(chest.Name):Wait()
                 end)
                 if okReq and resOk then
                     claimed += 1
                     states.LastAction = "Claimed: " .. chest.Name
-                    updateStatus()
+                else
+                    states.LastAction = string.format("%s: %s", chest.Name, tostring(reason or "Skipped"))
                 end
+                updateStatus()
             end
         end
         if hrp and hrp.Parent then
             hrp.CFrame = savedCF
         end
-        states.LastAction = string.format("Chest Run Done (%d claimed)", claimed)
+        states.LastAction = string.format("Chest Run Done (%d/%d claimed)", claimed, #readyChests)
         updateStatus()
         claimingChestsBusy = false
     end)
 end
 
-autoTab:CreateToggle("Left", "Auto Claim All Chests", 0, toggleColors, states.AutoClaimChests, function(val)
+autoTab:CreateToggle("Left", "Auto Claim Ready Chests", 0, toggleColors, states.AutoClaimChests, function(val)
     states.AutoClaimChests = val
     if val then claimAllChestsOnce() end
     updateStatus()
 end)
 
-autoTab:CreateActionButton("Left", "Claim All Chests Now (TP)", 50, Color3.fromRGB(200, 145, 30), Color3.fromRGB(255, 195, 65), function()
+autoTab:CreateActionButton("Left", "Claim Ready Chests Now", 50, Color3.fromRGB(200, 145, 30), Color3.fromRGB(255, 195, 65), function()
     claimAllChestsOnce()
 end)
 
@@ -494,9 +520,16 @@ autoTab:CreateToggle("Left", "Auto Skip Dialog & Cutscene", 100, toggleColors, s
     updateStatus()
 end)
 
-autoTab:CreateToggle("Right", "Auto Collect Mail", 0, toggleColors, states.AutoClaimMail, function(val)
-    states.AutoClaimMail = val
-    updateStatus()
+autoTab:CreateActionButton("Right", "Collect All Mail", 0, Color3.fromRGB(45, 165, 120), Color3.fromRGB(80, 225, 165), function()
+    task.spawn(function()
+        local nodes = getNodes()
+        if not nodes then return end
+        local ok, success, msg = pcall(function()
+            return nodes.get("ITEM_MAIL_COLLECT_ALL"):request():Wait()
+        end)
+        states.LastAction = (ok and success) and "Mail Collected!" or tostring(msg or "No Mail")
+        updateStatus()
+    end)
 end)
 
 autoTab:CreateActionButton("Right", "TP Lobby: Crafting", 50, Color3.fromRGB(140, 80, 210), Color3.fromRGB(185, 125, 250), function()
@@ -777,10 +810,80 @@ table.insert(Controller.Connections, UserInputService.JumpRequest:Connect(functi
     end
 end))
 
--- ESP & Auto Battle / Mail Loop
+-- ========================================================
+-- CAPTURE % BATTLE HUD OVERLAY
+-- ========================================================
+local catchHudGui = Instance.new("ScreenGui")
+catchHudGui.Name = "BehindTheDark_EleonsCatchHud"
+catchHudGui.ResetOnSpawn = false
+catchHudGui.IgnoreGuiInset = true
+catchHudGui.DisplayOrder = 999990
+pcall(function() catchHudGui.Parent = CoreGui end)
+if not catchHudGui.Parent then
+    catchHudGui.Parent = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+end
+
+local catchFrame = Instance.new("Frame")
+catchFrame.Size = UDim2.fromOffset(290, 88)
+catchFrame.Position = UDim2.new(0.5, -145, 0, 56)
+catchFrame.BackgroundColor3 = Color3.fromRGB(38, 12, 62)
+catchFrame.BorderSizePixel = 0
+catchFrame.Visible = false
+catchFrame.Parent = catchHudGui
+Instance.new("UICorner", catchFrame).CornerRadius = UDim.new(0, 14)
+local catchStroke = Instance.new("UIStroke", catchFrame)
+catchStroke.Thickness = 3
+catchStroke.Color = Color3.fromRGB(255, 225, 95)
+
+local catchLabel = Instance.new("TextLabel")
+catchLabel.Size = UDim2.new(1, -16, 1, -10)
+catchLabel.Position = UDim2.fromOffset(8, 5)
+catchLabel.BackgroundTransparency = 1
+catchLabel.Font = Enum.Font.FredokaOne
+catchLabel.TextSize = 13
+catchLabel.TextColor3 = Color3.fromRGB(255, 240, 175)
+catchLabel.TextWrapped = true
+catchLabel.TextXAlignment = Enum.TextXAlignment.Left
+catchLabel.TextYAlignment = Enum.TextYAlignment.Top
+catchLabel.Parent = catchFrame
+local cls = Instance.new("UIStroke", catchLabel)
+cls.Thickness = 2
+cls.Color = Color3.fromRGB(16, 3, 26)
+
+-- ESP, Catch HUD & Auto Battle Loop
 task.spawn(function()
     local lastBattleSubmit = 0
-    local lastMailCheck = 0
+
+    local function getFoeInfo(view, vq)
+        if not view or not vq then return nil end
+        local foe = vq.findWildFieldEleon and vq.findWildFieldEleon(view)
+        if not foe and vq.fieldEleons then
+            for _, e in ipairs(vq.fieldEleons(view)) do
+                if vq.isFoe and vq.isFoe(view, e.Id or e) then
+                    foe = e
+                    break
+                end
+            end
+        end
+        if not foe then return nil end
+        local id = foe.Id or foe
+        local species = (vq.speciesNameOf and vq.speciesNameOf(view, id)) or foe.Species or foe.Name or "Unknown"
+        local types = (vq.typesOf and vq.typesOf(view, id)) or foe.Types or {}
+        local hp = tonumber(foe.Hp or foe.CurrentHp or foe.HP) or 1
+        local maxHp = tonumber(foe.MaxHp or foe.MaxHP) or 1
+        local status = foe.MajorStatus or foe.Status or nil
+        local isShiny = (vq.isShiny and vq.isShiny(view, id)) or foe.Shiny == true
+        return {
+            Id = id,
+            Species = species,
+            Types = types,
+            Hp = hp,
+            MaxHp = maxHp,
+            Status = type(status) == "string" and status or nil,
+            Shiny = isShiny,
+            Level = foe.Level or 1,
+        }
+    end
 
     local function ensureEspTag(target: Instance, labelText: string, color: Color3)
         if not espFolder or not espFolder.Parent then
@@ -818,42 +921,113 @@ task.spawn(function()
 
     while Controller.Running do
         local now = os.clock()
+        local cbs, fli, vq, lco, gd, uet, cu = getBattleModules()
+        local sess = cbs and cbs.current and cbs.current() or nil
+        local choices = (sess and sess._choices and sess._choices.Get) and sess._choices:Get() or nil
+        local view = (sess and sess.LatestView and sess:LatestView()) or (sess and sess._liveView) or nil
+        local foe = getFoeInfo(view, vq)
 
-        -- Auto Battle
-        if states.AutoBattle and (now - lastBattleSubmit >= 0.6) then
-            local cbs, fli = getBattleModules()
-            local sess = cbs and cbs.current and cbs.current() or nil
-            if sess and sess.CurrentWindow then
-                lastBattleSubmit = now
-                task.spawn(function()
-                    local choice = nil
-                    if states.BattleMode == "Run" then
-                        choice = { Kind = "Flee" }
-                    else
-                        choice = fli and fli.choose and fli.choose(sess.CurrentWindow) or nil
+        -- Update Catch % HUD
+        if states.CatchHud and sess and foe and cu then
+            local plateLines = {}
+            local hexPct = cu.previewCatchPercent("Hexaplate", foe.Species, foe.MaxHp, foe.Hp, foe.Status, {})
+            table.insert(plateLines, string.format("HexaPlate: %.0f%%", hexPct))
+            if choices and choices.Slots and choices.Slots[1] and choices.Slots[1].CaptureItems then
+                for _, ci in ipairs(choices.Slots[1].CaptureItems) do
+                    if ci.Kind ~= "Hexaplate" and #plateLines < 3 then
+                        local pct = cu.previewCatchPercent(ci.Kind, foe.Species, foe.MaxHp, foe.Hp, foe.Status, {})
+                        table.insert(plateLines, string.format("%s (x%d): %.0f%%", tostring(ci.Kind), tonumber(ci.Count) or 1, pct))
                     end
-                    if choice and sess.SubmitAsync then
-                        local ok, accepted = pcall(function()
-                            return sess:SubmitAsync(choice)
-                        end)
-                        if ok and accepted then
-                            states.LastAction = "Battle: " .. tostring(choice.Kind)
-                        end
-                    end
-                end)
+                end
             end
+            local shinyTag = foe.Shiny and "✨SHINY " or ""
+            local hpPct = math.floor((foe.Hp / math.max(foe.MaxHp, 1)) * 100 + 0.5)
+            catchLabel.Text = string.format(
+                "🎯 %s%s Lv.%d | HP: %d/%d (%d%%)\n%s",
+                shinyTag,
+                tostring(foe.Species),
+                tonumber(foe.Level) or 1,
+                foe.Hp,
+                foe.MaxHp,
+                hpPct,
+                table.concat(plateLines, " | ")
+            )
+            catchFrame.Visible = true
+        else
+            catchFrame.Visible = false
         end
 
-        -- Auto Claim Mail
-        if states.AutoClaimMail and (now - lastMailCheck >= 15) then
-            lastMailCheck = now
-            local nodes = getNodes()
-            if nodes then
-                pcall(function()
-                    local ok = nodes.get("ITEM_MAIL_COLLECT_ALL"):request():Wait()
-                    if ok then states.LastAction = "Auto Mail Collected" end
-                end)
-            end
+        -- Smart Auto Battle
+        if states.AutoBattle and sess and choices and (now - lastBattleSubmit >= 0.7) then
+            lastBattleSubmit = now
+            task.spawn(function()
+                local payload = nil
+                if choices.Stop == "replacement" and lco and lco.fillReplacement then
+                    payload = lco.fillReplacement(choices, function(opts) return opts[1] end)
+                elseif choices.Stop == "selection" and lco and lco.chooseSelection then
+                    payload = lco.chooseSelection(choices, function(opts, slot)
+                        if states.BattleMode == "Run" then
+                            for _, o in ipairs(opts) do
+                                if o.Kind == "Run" then return o end
+                            end
+                        end
+
+                        -- Auto Catch: throw best plate when HP <= 35% or catch >= 50%
+                        if states.BattleMode == "Auto Catch" and foe and cu then
+                            local hpRatio = foe.Hp / math.max(foe.MaxHp, 1)
+                            local bestCap, bestPct = nil, 0
+                            for _, o in ipairs(opts) do
+                                if o.Kind == "Capture" then
+                                    local p = cu.previewCatchPercent(o.Item, foe.Species, foe.MaxHp, foe.Hp, foe.Status, {})
+                                    if p > bestPct then
+                                        bestPct = p
+                                        bestCap = o
+                                    end
+                                end
+                            end
+                            if bestCap and (hpRatio <= 0.35 or bestPct >= 50) then
+                                return bestCap
+                            end
+                        end
+
+                        -- Smart Fight: Type Effectiveness + Power + STAB
+                        local bestSkill, bestScore = nil, -1
+                        local allyTypes = (vq and slot and slot.Eleon and vq.typesOf) and vq.typesOf(view, slot.Eleon) or {}
+                        for _, o in ipairs(opts) do
+                            if o.Kind == "Skill" then
+                                local sk = gd and gd.findSkill and gd.findSkill(o.Skill)
+                                local pwr = (sk and tonumber(sk.power)) or 40
+                                local eff = 1
+                                if sk and sk.typeName and foe and foe.Types and #foe.Types > 0 and uet then
+                                    eff = uet.getTypeEffectivenessAgainst(sk.typeName, foe.Types[1], foe.Types[2])
+                                end
+                                local stab = (sk and sk.typeName and table.find(allyTypes, sk.typeName)) and 1.5 or 1
+                                local score = pwr * eff * stab
+                                if score > bestScore then
+                                    bestScore = score
+                                    bestSkill = o
+                                end
+                            end
+                        end
+                        if bestSkill then return bestSkill end
+                        for _, o in ipairs(opts) do
+                            if o.Kind ~= "Item" and o.Kind ~= "Capture" then return o end
+                        end
+                        return opts[1]
+                    end)
+                elseif fli and fli.choose then
+                    payload = fli.choose(choices)
+                end
+
+                if payload and sess.SubmitAsync then
+                    local ok, accepted = pcall(function()
+                        return sess:SubmitAsync(payload)
+                    end)
+                    if ok and accepted then
+                        states.LastAction = "Battle: " .. states.BattleMode
+                    end
+                end
+            end)
         end
 
         -- Auto Skip Dialog & Cutscenes
