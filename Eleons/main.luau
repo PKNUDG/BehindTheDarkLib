@@ -130,6 +130,7 @@ local states = {
     BattleMode = "Fight", -- "Fight" | "Run"
     AutoClaimChests = false,
     AutoClaimMail = false,
+    AutoSkip = false,
     ChestESP = false,
     EleonESP = false,
     SpeedEnabled = false,
@@ -477,6 +478,20 @@ end)
 
 autoTab:CreateActionButton("Left", "Claim All Chests Now (TP)", 50, Color3.fromRGB(200, 145, 30), Color3.fromRGB(255, 195, 65), function()
     claimAllChestsOnce()
+end)
+
+autoTab:CreateToggle("Left", "Auto Skip Dialog & Cutscene", 100, toggleColors, states.AutoSkip, function(val)
+    states.AutoSkip = val
+    if val then
+        task.spawn(function()
+            local nodes = getNodes()
+            if nodes then
+                pcall(function() nodes.get("SETTINGS_DIALOGUE_SPEED"):request(2):Wait() end)
+            end
+        end)
+    end
+    states.LastAction = val and "Auto Skip ON" or "Auto Skip OFF"
+    updateStatus()
 end)
 
 autoTab:CreateToggle("Right", "Auto Collect Mail", 0, toggleColors, states.AutoClaimMail, function(val)
@@ -838,6 +853,59 @@ task.spawn(function()
                     local ok = nodes.get("ITEM_MAIL_COLLECT_ALL"):request():Wait()
                     if ok then states.LastAction = "Auto Mail Collected" end
                 end)
+            end
+        end
+
+        -- Auto Skip Dialog & Cutscenes
+        if states.AutoSkip then
+            local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if pGui then
+                local function fireBtn(btn: GuiObject?)
+                    if not btn or not btn:IsA("GuiButton") then return false end
+                    if type(firesignal) == "function" then
+                        pcall(firesignal, btn.Activated)
+                        pcall(firesignal, btn.MouseButton1Click)
+                        return true
+                    end
+                    return false
+                end
+
+                local cutsceneSkip = pGui:FindFirstChild("CutsceneSkip")
+                if cutsceneSkip and cutsceneSkip:IsA("ScreenGui") and cutsceneSkip.Enabled then
+                    local surface = cutsceneSkip:FindFirstChild("SkipSurface", true)
+                    if surface and fireBtn(surface) then
+                        states.LastAction = "Skipped Cutscene"
+                    else
+                        local skipFrame = cutsceneSkip:FindFirstChild("Skip", true)
+                        local pill = skipFrame and skipFrame:FindFirstChild("Pill")
+                        if pill and skipFrame.Visible and fireBtn(pill) then
+                            states.LastAction = "Skipped Cutscene"
+                        end
+                    end
+                end
+
+                local sceneControls = pGui:FindFirstChild("ScenePlaybackControls")
+                if sceneControls and sceneControls:IsA("ScreenGui") and sceneControls.Enabled then
+                    local sceneSkip = sceneControls:FindFirstChild("SceneSkip", true)
+                    if sceneSkip and sceneSkip.Visible and fireBtn(sceneSkip) then
+                        states.LastAction = "Skipped Scene"
+                    end
+                end
+
+                local dlgGui = pGui:FindFirstChild("DialogueGui")
+                if dlgGui and dlgGui:IsA("ScreenGui") and dlgGui.Enabled then
+                    local skipFrame = dlgGui:FindFirstChild("Skip", true)
+                    local skipPill = skipFrame and skipFrame:FindFirstChild("Pill")
+                    if skipFrame and skipFrame:IsA("GuiObject") and skipFrame.Visible and skipPill and fireBtn(skipPill) then
+                        states.LastAction = "Skipped Dialogue"
+                    else
+                        local nextFrame = dlgGui:FindFirstChild("Next", true)
+                        local nextPill = nextFrame and nextFrame:FindFirstChild("Pill")
+                        if nextFrame and nextFrame:IsA("GuiObject") and nextFrame.Visible and nextPill and fireBtn(nextPill) then
+                            states.LastAction = "Next Dialogue"
+                        end
+                    end
+                end
             end
         end
 
