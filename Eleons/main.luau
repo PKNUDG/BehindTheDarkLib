@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local CoreGui = game:GetService("CoreGui")
 
@@ -1093,8 +1094,9 @@ task.spawn(function()
                         pcall(firesignal, btn.MouseButton1Click)
                     end
                     pcall(function()
+                        local inset = GuiService:GetGuiInset()
                         local cx = btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5
-                        local cy = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5
+                        local cy = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + (vic.IgnoreGuiInset and inset.Y or 0)
                         VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
                         task.wait(0.05)
                         VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
@@ -1208,25 +1210,34 @@ task.spawn(function()
         if states.AutoSkip then
             local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
             if pGui then
-                local function fireBtn(btn: GuiObject?)
-                    if not btn or not btn:IsA("GuiButton") then return false end
+                local function clickBtn(btn: GuiObject?, sg: ScreenGui?)
+                    if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
                     if type(firesignal) == "function" then
                         pcall(firesignal, btn.Activated)
                         pcall(firesignal, btn.MouseButton1Click)
-                        return true
                     end
-                    return false
+                    if btn.AbsoluteSize.X > 0 then
+                        pcall(function()
+                            local inset = GuiService:GetGuiInset()
+                            local cx = btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5
+                            local cy = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5 + ((sg and sg.IgnoreGuiInset) and inset.Y or 0)
+                            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+                            task.wait(0.03)
+                            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+                        end)
+                    end
+                    return true
                 end
 
                 local cutsceneSkip = pGui:FindFirstChild("CutsceneSkip")
                 if cutsceneSkip and cutsceneSkip:IsA("ScreenGui") and cutsceneSkip.Enabled then
-                    local surface = cutsceneSkip:FindFirstChild("SkipSurface", true)
-                    if surface and fireBtn(surface) then
+                    local skipFrame = cutsceneSkip:FindFirstChild("SkipButton", true) or cutsceneSkip:FindFirstChild("Skip", true)
+                    local pill = skipFrame and skipFrame:FindFirstChild("Pill")
+                    if skipFrame and skipFrame:IsA("GuiObject") and skipFrame.Visible and pill and clickBtn(pill, cutsceneSkip) then
                         states.LastAction = "Skipped Cutscene"
                     else
-                        local skipFrame = cutsceneSkip:FindFirstChild("Skip", true)
-                        local pill = skipFrame and skipFrame:FindFirstChild("Pill")
-                        if pill and skipFrame.Visible and fireBtn(pill) then
+                        local surface = cutsceneSkip:FindFirstChild("SkipSurface", true)
+                        if surface and clickBtn(surface, cutsceneSkip) then
                             states.LastAction = "Skipped Cutscene"
                         end
                     end
@@ -1235,21 +1246,21 @@ task.spawn(function()
                 local sceneControls = pGui:FindFirstChild("ScenePlaybackControls")
                 if sceneControls and sceneControls:IsA("ScreenGui") and sceneControls.Enabled then
                     local sceneSkip = sceneControls:FindFirstChild("SceneSkip", true)
-                    if sceneSkip and sceneSkip.Visible and fireBtn(sceneSkip) then
+                    if sceneSkip and sceneSkip.Visible and clickBtn(sceneSkip, sceneControls) then
                         states.LastAction = "Skipped Scene"
                     end
                 end
 
                 local dlgGui = pGui:FindFirstChild("DialogueGui")
                 if dlgGui and dlgGui:IsA("ScreenGui") and dlgGui.Enabled then
-                    local skipFrame = dlgGui:FindFirstChild("Skip", true)
+                    local skipFrame = dlgGui:FindFirstChild("SkipButton", true) or dlgGui:FindFirstChild("Skip", true)
                     local skipPill = skipFrame and skipFrame:FindFirstChild("Pill")
-                    if skipFrame and skipFrame:IsA("GuiObject") and skipFrame.Visible and skipPill and fireBtn(skipPill) then
+                    if skipFrame and skipFrame:IsA("GuiObject") and skipFrame.Visible and skipPill and clickBtn(skipPill, dlgGui) then
                         states.LastAction = "Skipped Dialogue"
                     else
-                        local nextFrame = dlgGui:FindFirstChild("Next", true)
+                        local nextFrame = dlgGui:FindFirstChild("NextButton", true) or dlgGui:FindFirstChild("Next", true)
                         local nextPill = nextFrame and nextFrame:FindFirstChild("Pill")
-                        if nextFrame and nextFrame:IsA("GuiObject") and nextFrame.Visible and nextPill and fireBtn(nextPill) then
+                        if nextFrame and nextFrame:IsA("GuiObject") and nextFrame.Visible and nextPill and clickBtn(nextPill, dlgGui) then
                             states.LastAction = "Next Dialogue"
                         end
                     end
