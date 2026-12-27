@@ -186,6 +186,163 @@ local win = Library.CreateWindow({
 })
 Controller.Window = win
 
+if type(win.CreateTab) ~= "function" then
+    local TweenService = game:GetService("TweenService")
+    local card = win.CardInner or (win.MainCard and win.MainCard:FindFirstChild("MainCard"))
+    local mainView = win.MainView or (card and card:FindFirstChild("MainView"))
+    if card and mainView then
+        if win.LeftColumn and win.LeftColumn.Parent and win.LeftColumn.Parent.Parent then
+            win.LeftColumn.Parent.Parent.Visible = false
+        end
+        if win.RightColumn and win.RightColumn.Parent and win.RightColumn.Parent.Parent then
+            win.RightColumn.Parent.Parent.Visible = false
+        end
+        mainView.Position = UDim2.fromOffset(0, 108)
+        mainView.Size = UDim2.new(1, 0, 1, -108)
+
+        local tabBar = Instance.new("ScrollingFrame")
+        tabBar.Name = "TabBar"
+        tabBar.Size = UDim2.new(1, -28, 0, 40)
+        tabBar.Position = UDim2.fromOffset(14, 62)
+        tabBar.BackgroundTransparency = 1
+        tabBar.BorderSizePixel = 0
+        tabBar.ScrollBarThickness = 0
+        tabBar.ScrollingDirection = Enum.ScrollingDirection.X
+        tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+        tabBar.CanvasSize = UDim2.fromOffset(0, 0)
+        tabBar.ZIndex = 10
+        tabBar.Parent = card
+
+        local list = Instance.new("UIListLayout")
+        list.FillDirection = Enum.FillDirection.Horizontal
+        list.VerticalAlignment = Enum.VerticalAlignment.Center
+        list.Padding = UDim.new(0, 8)
+        list.Parent = tabBar
+
+        local tabs = {}
+        local function selectTab(target)
+            for _, t in ipairs(tabs) do
+                local active = (t == target)
+                t.Page.Visible = active
+                t._setVisual(active)
+            end
+        end
+
+        function win:CreateTab(name: string)
+            local w = math.max(82, #name * 9 + 28)
+            local shadow = Instance.new("Frame")
+            shadow.Size = UDim2.fromOffset(w, 34)
+            shadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
+            shadow.BorderSizePixel = 0
+            shadow.ZIndex = 11
+            shadow.Parent = tabBar
+            Instance.new("UICorner", shadow).CornerRadius = UDim.new(0, 12)
+
+            local rim = Instance.new("Frame")
+            rim.Size = UDim2.new(1, 0, 0, 31)
+            rim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
+            rim.BorderSizePixel = 0
+            rim.ZIndex = 12
+            rim.Parent = shadow
+            Instance.new("UICorner", rim).CornerRadius = UDim.new(0, 12)
+            local st = Instance.new("UIStroke", rim)
+            st.Thickness = 2.5
+            st.Color = Color3.fromRGB(22, 5, 36)
+
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, -4, 1, -4)
+            btn.Position = UDim2.fromOffset(2, 2)
+            btn.BackgroundColor3 = Color3.fromRGB(62, 24, 98)
+            btn.BorderSizePixel = 0
+            btn.AutoButtonColor = false
+            btn.Text = ""
+            btn.ZIndex = 13
+            btn.Parent = rim
+            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+
+            local lbl = Instance.new("TextLabel")
+            lbl.Size = UDim2.fromScale(1, 1)
+            lbl.BackgroundTransparency = 1
+            lbl.Text = name
+            lbl.TextColor3 = Color3.fromRGB(220, 200, 245)
+            lbl.TextSize = 13
+            lbl.Font = Enum.Font.FredokaOne
+            lbl.ZIndex = 14
+            lbl.Parent = btn
+            local ls = Instance.new("UIStroke", lbl)
+            ls.Thickness = 2.4
+            ls.Color = Color3.fromRGB(22, 5, 36)
+
+            local page = Instance.new("Frame")
+            page.Size = UDim2.fromScale(1, 1)
+            page.BackgroundTransparency = 1
+            page.Visible = false
+            page.ZIndex = 3
+            page.Parent = mainView
+
+            local function makeTray(pos: UDim2, size: UDim2)
+                local tr = Instance.new("Frame")
+                tr.Size = size
+                tr.Position = pos
+                tr.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
+                tr.BorderSizePixel = 0
+                tr.ZIndex = 3
+                tr.Parent = page
+                Instance.new("UICorner", tr).CornerRadius = UDim.new(0, 20)
+                local ts = Instance.new("UIStroke", tr)
+                ts.Thickness = 3.5
+                ts.Color = Color3.fromRGB(22, 5, 36)
+                local ti = Instance.new("Frame")
+                ti.Size = UDim2.new(1, -6, 1, -6)
+                ti.Position = UDim2.fromOffset(3, 3)
+                ti.BackgroundColor3 = Color3.fromRGB(38, 12, 62)
+                ti.BorderSizePixel = 0
+                ti.ZIndex = 3
+                ti.Parent = tr
+                Instance.new("UICorner", ti).CornerRadius = UDim.new(0, 17)
+                local c = Instance.new("Frame")
+                c.Size = UDim2.new(1, -20, 1, -20)
+                c.Position = UDim2.fromOffset(10, 10)
+                c.BackgroundTransparency = 1
+                c.ZIndex = 4
+                c.Parent = ti
+                return c
+            end
+
+            local leftCol = makeTray(UDim2.fromOffset(14, 0), UDim2.new(0.5, -20, 1, -12))
+            local rightCol = makeTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 1, -12))
+
+            local tabObj = {
+                Name = name,
+                Page = page,
+                Left = leftCol,
+                Right = rightCol,
+                _setVisual = function(active: boolean)
+                    rim.BackgroundColor3 = active and Color3.fromRGB(255, 225, 95) or Color3.fromRGB(98, 52, 148)
+                    btn.BackgroundColor3 = active and Color3.fromRGB(168, 108, 245) or Color3.fromRGB(62, 24, 98)
+                    lbl.TextColor3 = active and Color3.fromRGB(255, 235, 130) or Color3.fromRGB(220, 200, 245)
+                end,
+            }
+            function tabObj:GetColumn(side: string)
+                return (side == "Right") and self.Right or self.Left
+            end
+            function tabObj:CreateToggle(side: string, text: string, yPos: number, colors, default: boolean, cb)
+                return win:CreateToggle(self:GetColumn(side), text, yPos, colors, default, cb)
+            end
+            function tabObj:CreateActionButton(side: string, text: string, yPos: number, rc, bc, cb)
+                return win:CreateActionButton(self:GetColumn(side), text, yPos, rc, bc, cb)
+            end
+            function tabObj:CreateDropdown(side: string, title: string, yPos: number, opts, def, z, cb)
+                return win:CreateDropdown(self:GetColumn(side), title, yPos, opts, def, z, cb)
+            end
+            table.insert(tabs, tabObj)
+            btn.Activated:Connect(function() selectTab(tabObj) end)
+            if #tabs == 1 then selectTab(tabObj) end
+            return tabObj
+        end
+    end
+end
+
 local mainTab = win:CreateTab("Main")
 local autoTab = win:CreateTab("Auto")
 local espTab = win:CreateTab("ESP")
