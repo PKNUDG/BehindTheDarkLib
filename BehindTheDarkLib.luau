@@ -1470,6 +1470,10 @@ function Library:CreateTab(name: string)
         return libSelf:CreateDropdown(self:GetColumn(side), title, yPos, options, default, zIndexOffset, callback)
     end
 
+    function tabObj:CreateSlider(side: string, title: string, yPos: number, minVal: number, maxVal: number, defaultVal: number, suffix: string?, callback: (number) -> ())
+        return libSelf:CreateSlider(self:GetColumn(side), title, yPos, minVal, maxVal, defaultVal, suffix, callback)
+    end
+
     function tabObj:Show()
         libSelf:SelectTab(self)
     end
@@ -1482,9 +1486,323 @@ function Library:CreateTab(name: string)
 
     if #self._tabs == 1 then
         libSelf:SelectTab(tabObj)
+        if not self._baseTabsScheduled then
+            self._baseTabsScheduled = true
+            task.defer(function()
+                if self.Gui and self.Gui.Parent then
+                    self:_ensureBaseTabs()
+                end
+            end)
+        end
     end
 
     return tabObj
+end
+
+function Library:_hasTab(name: string): boolean
+    for _, t in ipairs(self._tabs or {}) do
+        if t.Name == name then return true end
+    end
+    return false
+end
+
+function Library:_ensureBaseTabs()
+    if self._baseTabsAttached then return end
+    self._baseTabsAttached = true
+
+    local toggleColors = {
+        On = Color3.fromRGB(115, 245, 85),
+        Off = Color3.fromRGB(255, 100, 125),
+    }
+
+    local baseState = {
+        SpeedEnabled = false,
+        WalkSpeed = 36,
+        Noclip = false,
+        InfJump = false,
+        Fly = false,
+        Fullbright = false,
+        EspEnabled = false,
+        EspLine = true,
+        EspBox = true,
+        EspDistance = true,
+        EspMaxDist = 500,
+    }
+    self._baseState = baseState
+
+    local savedLighting = {
+        Brightness = game:GetService("Lighting").Brightness,
+        ClockTime = game:GetService("Lighting").ClockTime,
+        FogEnd = game:GetService("Lighting").FogEnd,
+        GlobalShadows = game:GetService("Lighting").GlobalShadows,
+        Ambient = game:GetService("Lighting").Ambient,
+    }
+
+    local function stopFly()
+        pcall(function()
+            local char = Players.LocalPlayer and Players.LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local bv = hrp:FindFirstChild("BTD_BaseFlyVel")
+                if bv then bv:Destroy() end
+                local bg = hrp:FindFirstChild("BTD_BaseFlyGyro")
+                if bg then bg:Destroy() end
+            end
+        end)
+    end
+
+    local function restoreNoclip()
+        pcall(function()
+            local char = Players.LocalPlayer and Players.LocalPlayer.Character
+            if not char then return end
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then part.CanCollide = true end
+            end
+        end)
+    end
+
+    local function restoreLighting()
+        pcall(function()
+            local L = game:GetService("Lighting")
+            L.Brightness = savedLighting.Brightness
+            L.ClockTime = savedLighting.ClockTime
+            L.FogEnd = savedLighting.FogEnd
+            L.GlobalShadows = savedLighting.GlobalShadows
+            L.Ambient = savedLighting.Ambient
+        end)
+    end
+
+    if not self:_hasTab("ESP") then
+        local espTab = self:CreateTab("ESP")
+        espTab:CreateToggle("Left", "Player ESP", 0, toggleColors, baseState.EspEnabled, function(v)
+            baseState.EspEnabled = v
+        end)
+        espTab:CreateToggle("Left", "ESP Line", 50, toggleColors, baseState.EspLine, function(v)
+            baseState.EspLine = v
+        end)
+        espTab:CreateToggle("Left", "ESP Box", 100, toggleColors, baseState.EspBox, function(v)
+            baseState.EspBox = v
+        end)
+        espTab:CreateToggle("Left", "ESP Distance", 150, toggleColors, baseState.EspDistance, function(v)
+            baseState.EspDistance = v
+        end)
+        espTab:CreateSlider("Right", "Max Distance", 0, 50, 1500, baseState.EspMaxDist, "m", function(v)
+            baseState.EspMaxDist = v
+        end)
+    end
+
+    if not self:_hasTab("Player") then
+        local playerTab = self:CreateTab("Player")
+        playerTab:CreateToggle("Left", "Speed Boost", 0, toggleColors, baseState.SpeedEnabled, function(v)
+            baseState.SpeedEnabled = v
+            if not v then
+                pcall(function()
+                    local char = Players.LocalPlayer and Players.LocalPlayer.Character
+                    local hum = char and char:FindFirstChildOfClass("Humanoid")
+                    if hum then hum.WalkSpeed = 16 end
+                end)
+            end
+        end)
+        playerTab:CreateSlider("Left", "WalkSpeed", 50, 16, 150, baseState.WalkSpeed, "", function(v)
+            baseState.WalkSpeed = v
+        end)
+        playerTab:CreateToggle("Left", "Noclip", 114, toggleColors, baseState.Noclip, function(v)
+            baseState.Noclip = v
+            if not v then restoreNoclip() end
+        end)
+        playerTab:CreateToggle("Right", "Infinite Jump", 0, toggleColors, baseState.InfJump, function(v)
+            baseState.InfJump = v
+        end)
+        playerTab:CreateToggle("Right", "Fly (WASD + Space/Ctrl)", 50, toggleColors, baseState.Fly, function(v)
+            baseState.Fly = v
+            if not v then stopFly() end
+        end)
+        playerTab:CreateToggle("Right", "Fullbright", 100, toggleColors, baseState.Fullbright, function(v)
+            baseState.Fullbright = v
+            if not v then restoreLighting() end
+        end)
+    end
+
+    -- Engine Connections
+    local conns = {}
+    local espDrawings = {}
+
+    local function clearAllEspDrawings()
+        for _, d in pairs(espDrawings) do
+            pcall(function() d.Line:Remove() end)
+            pcall(function() d.Box:Remove() end)
+            pcall(function() d.Text:Remove() end)
+        end
+        table.clear(espDrawings)
+    end
+
+    table.insert(conns, RunService.Heartbeat:Connect(function()
+        if not self.Gui or not self.Gui.Parent then return end
+        local lp = Players.LocalPlayer
+        local char = lp and lp.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+        if baseState.SpeedEnabled and hum and not hum.Sit then
+            if hum.WalkSpeed ~= baseState.WalkSpeed then
+                hum.WalkSpeed = baseState.WalkSpeed
+            end
+        end
+
+        if baseState.Fly and hrp then
+            local cam = workspace.CurrentCamera
+            if cam then
+                local bv = hrp:FindFirstChild("BTD_BaseFlyVel") :: BodyVelocity?
+                if not bv then
+                    bv = Instance.new("BodyVelocity")
+                    bv.Name = "BTD_BaseFlyVel"
+                    bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+                    bv.Parent = hrp
+                end
+                local bg = hrp:FindFirstChild("BTD_BaseFlyGyro") :: BodyGyro?
+                if not bg then
+                    bg = Instance.new("BodyGyro")
+                    bg.Name = "BTD_BaseFlyGyro"
+                    bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+                    bg.P = 1e4
+                    bg.Parent = hrp
+                end
+                bg.CFrame = cam.CFrame
+                local dir = Vector3.zero
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir += cam.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir -= cam.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir -= cam.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir += cam.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.new(0, 1, 0) end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.new(0, 1, 0) end
+                local flySpeed = math.max(baseState.WalkSpeed, 30) * 1.4
+                bv.Velocity = (dir.Magnitude > 0) and (dir.Unit * flySpeed) or Vector3.zero
+            end
+        end
+
+        if baseState.Fullbright then
+            local L = game:GetService("Lighting")
+            L.Brightness = 2
+            L.ClockTime = 14
+            L.FogEnd = 100000
+            L.GlobalShadows = false
+            L.Ambient = Color3.fromRGB(178, 178, 178)
+        end
+    end))
+
+    table.insert(conns, RunService.Stepped:Connect(function()
+        if not baseState.Noclip then return end
+        local char = Players.LocalPlayer and Players.LocalPlayer.Character
+        if not char then return end
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then
+                part.CanCollide = false
+            end
+        end
+    end))
+
+    table.insert(conns, UserInputService.JumpRequest:Connect(function()
+        if not baseState.InfJump then return end
+        local char = Players.LocalPlayer and Players.LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end))
+
+    local hasDrawing = (type(Drawing) == "table" or type(Drawing) == "userdata") and pcall(function()
+        local test = Drawing.new("Line")
+        test:Remove()
+    end)
+
+    if hasDrawing then
+        table.insert(conns, RunService.RenderStepped:Connect(function()
+            if not baseState.EspEnabled or not self.Gui or not self.Gui.Parent then
+                clearAllEspDrawings()
+                return
+            end
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            local lp = Players.LocalPlayer
+            local myHrp = lp and lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+            local active = {}
+
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= lp then
+                    local char = plr.Character
+                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                    local hum = char and char:FindFirstChildOfClass("Humanoid")
+                    if hrp and hum and hum.Health > 0 then
+                        local dist = myHrp and (hrp.Position - myHrp.Position).Magnitude or (hrp.Position - cam.CFrame.Position).Magnitude
+                        if dist <= baseState.EspMaxDist then
+                            local pos, onScreen = cam:WorldToViewportPoint(hrp.Position)
+                            if onScreen and pos.Z > 0 then
+                                active[plr] = true
+                                local entry = espDrawings[plr]
+                                if not entry then
+                                    local line = Drawing.new("Line")
+                                    line.Thickness = 1.6
+                                    line.Color = Color3.fromRGB(115, 245, 85)
+                                    local box = Drawing.new("Square")
+                                    box.Thickness = 1.6
+                                    box.Filled = false
+                                    box.Color = Color3.fromRGB(115, 245, 85)
+                                    local txt = Drawing.new("Text")
+                                    txt.Size = 14
+                                    txt.Center = true
+                                    txt.Outline = true
+                                    txt.Color = Color3.fromRGB(255, 235, 140)
+                                    entry = { Line = line, Box = box, Text = txt }
+                                    espDrawings[plr] = entry
+                                end
+
+                                local topPos = cam:WorldToViewportPoint(hrp.Position + Vector3.new(0, 3, 0))
+                                local botPos = cam:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3.2, 0))
+                                local h = math.max(math.abs(botPos.Y - topPos.Y), 12)
+                                local w = h * 0.6
+
+                                entry.Line.Visible = baseState.EspLine
+                                if baseState.EspLine then
+                                    entry.Line.From = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y)
+                                    entry.Line.To = Vector2.new(pos.X, pos.Y)
+                                end
+
+                                entry.Box.Visible = baseState.EspBox
+                                if baseState.EspBox then
+                                    entry.Box.Size = Vector2.new(w, h)
+                                    entry.Box.Position = Vector2.new(pos.X - w * 0.5, pos.Y - h * 0.5)
+                                end
+
+                                entry.Text.Visible = baseState.EspDistance
+                                if baseState.EspDistance then
+                                    entry.Text.Text = string.format("%s [%dm]", plr.DisplayName or plr.Name, math.floor(dist))
+                                    entry.Text.Position = Vector2.new(pos.X, pos.Y - h * 0.5 - 16)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            for plr, entry in pairs(espDrawings) do
+                if not active[plr] then
+                    pcall(function() entry.Line:Remove() end)
+                    pcall(function() entry.Box:Remove() end)
+                    pcall(function() entry.Text:Remove() end)
+                    espDrawings[plr] = nil
+                end
+            end
+        end))
+    end
+
+    self.Gui.Destroying:Connect(function()
+        for _, c in ipairs(conns) do
+            pcall(function() c:Disconnect() end)
+        end
+        table.clear(conns)
+        clearAllEspDrawings()
+        stopFly()
+        restoreNoclip()
+        restoreLighting()
+    end)
 end
 
 function Library:CreatePage(name: string)
@@ -2182,6 +2500,157 @@ function Library:CreateActionButton(target: any, text: string, yPos: number, rim
 
     btn.Activated:Connect(callback)
     return btn
+end
+
+-- ========================================================
+-- 3D CARTOON SLIDER
+-- ========================================================
+function Library:CreateSlider(target: any, title: string, yPos: number, minVal: number, maxVal: number, defaultVal: number, suffix: string?, callback: (number) -> ())
+    local parent: Frame = (typeof(target) == "Instance") and target or self:GetColumn(target)
+    local unit = suffix or ""
+    local currentVal = math.clamp(defaultVal or minVal, minVal, maxVal)
+
+    local sShadow = Instance.new("Frame")
+    sShadow.Name = "Slider3DShadow"
+    sShadow.Size = UDim2.new(1, 0, 0, 56)
+    sShadow.Position = UDim2.fromOffset(0, yPos)
+    sShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
+    sShadow.BorderSizePixel = 0
+    sShadow.ZIndex = 5
+    sShadow.Parent = parent
+    Instance.new("UICorner", sShadow).CornerRadius = UDim.new(0, 14)
+
+    local sRim = Instance.new("Frame")
+    sRim.Size = UDim2.new(1, 0, 0, 53)
+    sRim.BackgroundColor3 = Color3.fromRGB(195, 150, 250)
+    sRim.BorderSizePixel = 0
+    sRim.ZIndex = 6
+    sRim.Parent = sShadow
+    Instance.new("UICorner", sRim).CornerRadius = UDim.new(0, 14)
+    local rimStroke = Instance.new("UIStroke", sRim)
+    rimStroke.Thickness = 3
+    rimStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local sBody = Instance.new("Frame")
+    sBody.Size = UDim2.new(1, -6, 1, -5)
+    sBody.Position = UDim2.fromOffset(3, 2)
+    sBody.BackgroundColor3 = Color3.fromRGB(54, 18, 86)
+    sBody.BorderSizePixel = 0
+    sBody.ZIndex = 7
+    sBody.Parent = sRim
+    Instance.new("UICorner", sBody).CornerRadius = UDim.new(0, 12)
+
+    local sLabel = Instance.new("TextLabel")
+    sLabel.Size = UDim2.new(1, -16, 0, 22)
+    sLabel.Position = UDim2.fromOffset(8, 3)
+    sLabel.BackgroundTransparency = 1
+    sLabel.Font = Enum.Font.FredokaOne
+    sLabel.TextSize = 14
+    sLabel.Text = string.format("%s: %d%s", title, currentVal, unit)
+    sLabel.TextColor3 = Color3.fromRGB(255, 225, 95)
+    sLabel.TextXAlignment = Enum.TextXAlignment.Left
+    sLabel.ZIndex = 8
+    sLabel.Parent = sBody
+    local sls = Instance.new("UIStroke", sLabel)
+    sls.Thickness = 2.5
+    sls.Color = Color3.fromRGB(22, 5, 36)
+
+    local trackBg = Instance.new("Frame")
+    trackBg.Size = UDim2.new(1, -20, 0, 14)
+    trackBg.Position = UDim2.fromOffset(10, 30)
+    trackBg.BackgroundColor3 = Color3.fromRGB(26, 8, 42)
+    trackBg.BorderSizePixel = 0
+    trackBg.ZIndex = 8
+    trackBg.Parent = sBody
+    Instance.new("UICorner", trackBg).CornerRadius = UDim.new(1, 0)
+    local tStroke = Instance.new("UIStroke", trackBg)
+    tStroke.Thickness = 2
+    tStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local fillBar = Instance.new("Frame")
+    fillBar.Size = UDim2.new(0, 0, 1, 0)
+    fillBar.BackgroundColor3 = Color3.fromRGB(115, 245, 85)
+    fillBar.BorderSizePixel = 0
+    fillBar.ZIndex = 9
+    fillBar.Parent = trackBg
+    Instance.new("UICorner", fillBar).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(18, 18)
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new(0, 0, 0.5, 0)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 10
+    knob.Parent = trackBg
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+    local kStroke = Instance.new("UIStroke", knob)
+    kStroke.Thickness = 2.5
+    kStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local hitBtn = Instance.new("TextButton")
+    hitBtn.Size = UDim2.new(1, 10, 1, 12)
+    hitBtn.Position = UDim2.fromOffset(-5, -6)
+    hitBtn.BackgroundTransparency = 1
+    hitBtn.Text = ""
+    hitBtn.ZIndex = 11
+    hitBtn.Parent = trackBg
+
+    local function setFromAlpha(alpha: number, triggerCb: boolean)
+        alpha = math.clamp(alpha, 0, 1)
+        local val = math.floor(minVal + (maxVal - minVal) * alpha + 0.5)
+        currentVal = val
+        sLabel.Text = string.format("%s: %d%s", title, val, unit)
+        fillBar.Size = UDim2.new(alpha, 0, 1, 0)
+        knob.Position = UDim2.new(alpha, 0, 0.5, 0)
+        if triggerCb and callback then
+            callback(val)
+        end
+    end
+
+    local span = math.max(maxVal - minVal, 1)
+    setFromAlpha((currentVal - minVal) / span, false)
+
+    local dragging = false
+    local function updateFromInput(input)
+        local absX = trackBg.AbsolutePosition.X
+        local absW = math.max(trackBg.AbsoluteSize.X, 1)
+        setFromAlpha((input.Position.X - absX) / absW, true)
+    end
+
+    hitBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateFromInput(input)
+        end
+    end)
+
+    local moveConn = UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromInput(input)
+        end
+    end)
+    local endConn = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    sShadow.AncestryChanged:Connect(function(_, newParent)
+        if not newParent then
+            moveConn:Disconnect()
+            endConn:Disconnect()
+        end
+    end)
+
+    return {
+        Set = function(v: number)
+            setFromAlpha((v - minVal) / span, false)
+        end,
+        Get = function(): number
+            return currentVal
+        end,
+    }
 end
 
 return Library
