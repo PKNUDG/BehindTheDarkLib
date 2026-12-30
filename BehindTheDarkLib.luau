@@ -22,6 +22,7 @@ Library.Settings = {
     AntiAfk = true,
     UltraLowCPU = false,
     ResourceSaver = false,
+    UIScale = 100,
     DiscordWebhook = "",
     WindowPos = nil,
     SelectedStage = nil,
@@ -409,8 +410,12 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     mainBlackStroke.Thickness = 4.5
     mainBlackStroke.Color = Color3.fromRGB(24, 6, 38)
 
+    local function getSavedScale(): number
+        return math.clamp(tonumber(Library.Settings.UIScale) or 100, 100, 200) / 100
+    end
+
     local windowScale = Instance.new("UIScale")
-    windowScale.Scale = 1
+    windowScale.Scale = getSavedScale()
     windowScale.Parent = outerBorder
     self.WindowScale = windowScale
 
@@ -451,16 +456,16 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
                 tw.Completed:Wait()
             end
             outerBorder.Visible = false
-            windowScale.Scale = 1
+            windowScale.Scale = getSavedScale()
         else
             windowScale.Scale = 0.05
             outerBorder.Visible = true
             if Library.Settings.Animations then
-                local tw = TweenService:Create(windowScale, windowPopOpen, { Scale = 1 })
+                local tw = TweenService:Create(windowScale, windowPopOpen, { Scale = getSavedScale() })
                 tw:Play()
                 tw.Completed:Wait()
             else
-                windowScale.Scale = 1
+                windowScale.Scale = getSavedScale()
             end
         end
         isToggling = false
@@ -955,8 +960,8 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
 
     local smOuter = Instance.new("Frame")
     smOuter.Name = "SettingsModal"
-    smOuter.Size = UDim2.fromOffset(320, 360)
-    smOuter.Position = UDim2.new(0.5, -160, 0.5, -180)
+    smOuter.Size = UDim2.fromOffset(340, 380)
+    smOuter.Position = UDim2.new(0.5, -170, 0.5, -190)
     smOuter.BackgroundColor3 = Color3.fromRGB(185, 140, 245)
     smOuter.BorderSizePixel = 0
     smOuter.ZIndex = 70
@@ -1226,6 +1231,132 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     end)
     createSettingRow("Resource Saver (AFK/Bg)", "ResourceSaver")
 
+    -- UI Scale Slider (100% - 200%) inside Settings
+    do
+        local scShadow = Instance.new("Frame")
+        scShadow.Size = UDim2.new(1, -8, 0, 56)
+        scShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
+        scShadow.BorderSizePixel = 0
+        scShadow.ZIndex = 73
+        scShadow.Parent = settingsScroll
+        Instance.new("UICorner", scShadow).CornerRadius = UDim.new(0, 12)
+
+        local scRim = Instance.new("Frame")
+        scRim.Size = UDim2.new(1, 0, 0, 53)
+        scRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
+        scRim.BorderSizePixel = 0
+        scRim.ZIndex = 74
+        scRim.Parent = scShadow
+        Instance.new("UICorner", scRim).CornerRadius = UDim.new(0, 12)
+        local scStroke = Instance.new("UIStroke", scRim)
+        scStroke.Thickness = 2.2
+        scStroke.Color = Color3.fromRGB(22, 5, 36)
+
+        local scRow = Instance.new("Frame")
+        scRow.Size = UDim2.new(1, -4, 1, -4)
+        scRow.Position = UDim2.fromOffset(2, 2)
+        scRow.BackgroundColor3 = Color3.fromRGB(44, 14, 70)
+        scRow.BorderSizePixel = 0
+        scRow.ZIndex = 75
+        scRow.Parent = scRim
+        Instance.new("UICorner", scRow).CornerRadius = UDim.new(0, 10)
+
+        local curScalePct = math.clamp(tonumber(Library.Settings.UIScale) or 100, 100, 200)
+        local scLbl = Instance.new("TextLabel")
+        scLbl.Size = UDim2.new(1, -16, 0, 22)
+        scLbl.Position = UDim2.fromOffset(8, 3)
+        scLbl.BackgroundTransparency = 1
+        scLbl.Font = Enum.Font.FredokaOne
+        scLbl.TextSize = 12.5
+        scLbl.Text = string.format("Window Scale: %d%%", curScalePct)
+        scLbl.TextColor3 = Color3.fromRGB(255, 225, 95)
+        scLbl.TextXAlignment = Enum.TextXAlignment.Left
+        scLbl.ZIndex = 76
+        scLbl.Parent = scRow
+        local scls = Instance.new("UIStroke", scLbl)
+        scls.Thickness = 2
+        scls.Color = Color3.fromRGB(22, 5, 36)
+
+        local trk = Instance.new("Frame")
+        trk.Size = UDim2.new(1, -20, 0, 12)
+        trk.Position = UDim2.fromOffset(10, 30)
+        trk.BackgroundColor3 = Color3.fromRGB(26, 8, 42)
+        trk.BorderSizePixel = 0
+        trk.ZIndex = 76
+        trk.Parent = scRow
+        Instance.new("UICorner", trk).CornerRadius = UDim.new(1, 0)
+        local trks = Instance.new("UIStroke", trk)
+        trks.Thickness = 1.8
+        trks.Color = Color3.fromRGB(22, 5, 36)
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new((curScalePct - 100) / 100, 0, 1, 0)
+        fill.BackgroundColor3 = Color3.fromRGB(115, 245, 85)
+        fill.BorderSizePixel = 0
+        fill.ZIndex = 77
+        fill.Parent = trk
+        Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+        local knb = Instance.new("Frame")
+        knb.Size = UDim2.fromOffset(16, 16)
+        knb.AnchorPoint = Vector2.new(0.5, 0.5)
+        knb.Position = UDim2.new((curScalePct - 100) / 100, 0, 0.5, 0)
+        knb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        knb.BorderSizePixel = 0
+        knb.ZIndex = 78
+        knb.Parent = trk
+        Instance.new("UICorner", knb).CornerRadius = UDim.new(1, 0)
+        local knbs = Instance.new("UIStroke", knb)
+        knbs.Thickness = 2
+        knbs.Color = Color3.fromRGB(22, 5, 36)
+
+        local hit = Instance.new("TextButton")
+        hit.Size = UDim2.new(1, 10, 1, 12)
+        hit.Position = UDim2.fromOffset(-5, -6)
+        hit.BackgroundTransparency = 1
+        hit.Text = ""
+        hit.ZIndex = 79
+        hit.Parent = trk
+
+        local scDrag = false
+        local function applyScaleAlpha(alpha: number, saveIt: boolean)
+            alpha = math.clamp(alpha, 0, 1)
+            local pct = math.floor(100 + 100 * alpha + 0.5)
+            scLbl.Text = string.format("Window Scale: %d%%", pct)
+            fill.Size = UDim2.new(alpha, 0, 1, 0)
+            knb.Position = UDim2.new(alpha, 0, 0.5, 0)
+            windowScale.Scale = pct / 100
+            if saveIt then
+                Library.Settings.UIScale = pct
+                Library.SaveSettings()
+            end
+        end
+
+        hit.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                scDrag = true
+                local ax = trk.AbsolutePosition.X
+                local aw = math.max(trk.AbsoluteSize.X, 1)
+                applyScaleAlpha((input.Position.X - ax) / aw, false)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if scDrag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                local ax = trk.AbsolutePosition.X
+                local aw = math.max(trk.AbsoluteSize.X, 1)
+                applyScaleAlpha((input.Position.X - ax) / aw, false)
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if scDrag and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+                scDrag = false
+                local ax = trk.AbsolutePosition.X
+                local aw = math.max(trk.AbsoluteSize.X, 1)
+                applyScaleAlpha((input.Position.X - ax) / aw, true)
+            end
+        end)
+    end
+
     -- Row สำหรับกรอก Discord Webhook URL
     local whShadow = Instance.new("Frame")
     whShadow.Size = UDim2.new(1, -8, 0, 48)
@@ -1346,41 +1477,59 @@ function Library:CreateTab(name: string)
         for _, tray in ipairs(self._defaultTrays or {}) do
             tray.Visible = false
         end
-        self.MainView.Position = UDim2.fromOffset(0, 108)
-        self.MainView.Size = UDim2.new(1, 0, 1, -108)
+        -- Move MainView to the right of the Left Sidebar
+        self.MainView.Position = UDim2.fromOffset(136, 62)
+        self.MainView.Size = UDim2.new(1, -136, 1, -62)
+
+        -- Left Sidebar Tray
+        local sbRim = Instance.new("Frame")
+        sbRim.Name = "SidebarTray"
+        sbRim.Size = UDim2.new(0, 120, 1, -74)
+        sbRim.Position = UDim2.fromOffset(12, 62)
+        sbRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
+        sbRim.BorderSizePixel = 0
+        sbRim.ZIndex = 9
+        sbRim.Parent = self.CardInner
+        Instance.new("UICorner", sbRim).CornerRadius = UDim.new(0, 16)
+        local sbStroke = Instance.new("UIStroke", sbRim)
+        sbStroke.Thickness = 3
+        sbStroke.Color = Color3.fromRGB(22, 5, 36)
+
+        local sbInner = Instance.new("Frame")
+        sbInner.Size = UDim2.new(1, -6, 1, -6)
+        sbInner.Position = UDim2.fromOffset(3, 3)
+        sbInner.BackgroundColor3 = Color3.fromRGB(38, 12, 62)
+        sbInner.BorderSizePixel = 0
+        sbInner.ZIndex = 9
+        sbInner.Parent = sbRim
+        Instance.new("UICorner", sbInner).CornerRadius = UDim.new(0, 13)
+        applyCartoonSurface(sbInner, 9, 13, true)
 
         local tabBar = Instance.new("ScrollingFrame")
-        tabBar.Name = "TabBar"
-        tabBar.Size = UDim2.new(1, -28, 0, 40)
-        tabBar.Position = UDim2.fromOffset(14, 62)
+        tabBar.Name = "TabSidebar"
+        tabBar.Size = UDim2.new(1, -10, 1, -12)
+        tabBar.Position = UDim2.fromOffset(5, 6)
         tabBar.BackgroundTransparency = 1
         tabBar.BorderSizePixel = 0
         tabBar.ScrollBarThickness = 0
-        tabBar.ScrollingDirection = Enum.ScrollingDirection.X
-        tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+        tabBar.ScrollingDirection = Enum.ScrollingDirection.Y
+        tabBar.AutomaticCanvasSize = Enum.AutomaticSize.Y
         tabBar.CanvasSize = UDim2.fromOffset(0, 0)
         tabBar.ZIndex = 10
-        tabBar.Parent = self.CardInner
+        tabBar.Parent = sbInner
 
         local list = Instance.new("UIListLayout")
-        list.FillDirection = Enum.FillDirection.Horizontal
-        list.VerticalAlignment = Enum.VerticalAlignment.Center
-        list.Padding = UDim.new(0, 8)
+        list.FillDirection = Enum.FillDirection.Vertical
+        list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        list.Padding = UDim.new(0, 7)
         list.Parent = tabBar
-
-        local pad = Instance.new("UIPadding")
-        pad.PaddingLeft = UDim.new(0, 2)
-        pad.PaddingRight = UDim.new(0, 2)
-        pad.Parent = tabBar
 
         self._tabBar = tabBar
     end
 
-    local btnWidth = math.max(82, #name * 9 + 28)
-
     local tabShadow = Instance.new("Frame")
     tabShadow.Name = "TabBtn_" .. name
-    tabShadow.Size = UDim2.fromOffset(btnWidth, 34)
+    tabShadow.Size = UDim2.new(1, -4, 0, 36)
     tabShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
     tabShadow.BorderSizePixel = 0
     tabShadow.ZIndex = 11
@@ -1388,7 +1537,7 @@ function Library:CreateTab(name: string)
     Instance.new("UICorner", tabShadow).CornerRadius = UDim.new(0, 12)
 
     local tabRim = Instance.new("Frame")
-    tabRim.Size = UDim2.new(1, 0, 0, 31)
+    tabRim.Size = UDim2.new(1, 0, 0, 33)
     tabRim.Position = UDim2.fromOffset(0, 0)
     tabRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
     tabRim.BorderSizePixel = 0
@@ -1414,11 +1563,13 @@ function Library:CreateTab(name: string)
     Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 10)
 
     local tabLbl = Instance.new("TextLabel")
-    tabLbl.Size = UDim2.fromScale(1, 1)
+    tabLbl.Size = UDim2.new(1, -8, 1, 0)
+    tabLbl.Position = UDim2.fromOffset(4, 0)
     tabLbl.BackgroundTransparency = 1
     tabLbl.Text = name
     tabLbl.TextColor3 = Color3.fromRGB(220, 200, 245)
-    tabLbl.TextSize = 13
+    tabLbl.TextSize = 12.5
+    tabLbl.TextWrapped = true
     tabLbl.Font = Enum.Font.FredokaOne
     tabLbl.ZIndex = 14
     tabLbl.Parent = tabBtn
@@ -1437,8 +1588,8 @@ function Library:CreateTab(name: string)
     tabPage.ZIndex = 3
     tabPage.Parent = self.MainView
 
-    local leftCol = self._createColumnTray(UDim2.fromOffset(14, 0), UDim2.new(0.5, -20, 1, -12), tabPage)
-    local rightCol = self._createColumnTray(UDim2.new(0.5, 6, 0, 0), UDim2.new(0.5, -20, 1, -12), tabPage)
+    local leftCol = self._createColumnTray(UDim2.fromOffset(4, 0), UDim2.new(0.5, -10, 1, -12), tabPage)
+    local rightCol = self._createColumnTray(UDim2.new(0.5, 2, 0, 0), UDim2.new(0.5, -14, 1, -12), tabPage)
 
     local libSelf = self
     local tabObj = {
@@ -1865,11 +2016,14 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
     btnShadow.Parent = parent
     Instance.new("UICorner", btnShadow).CornerRadius = UDim.new(0, 14)
 
+    local GREEN_RIM = Color3.fromRGB(70, 235, 115)
+    local RED_RIM = Color3.fromRGB(235, 65, 85)
+
     local btnRim = Instance.new("Frame")
     btnRim.Name = "Button3DRim"
     btnRim.Size = UDim2.new(1, 0, 0, 41)
     btnRim.Position = UDim2.fromOffset(0, 0)
-    btnRim.BackgroundColor3 = state and Color3.fromRGB(225, 190, 255) or Color3.fromRGB(195, 150, 250)
+    btnRim.BackgroundColor3 = state and GREEN_RIM or RED_RIM
     btnRim.BorderSizePixel = 0
     btnRim.ZIndex = 6
     btnRim.Parent = btnShadow
@@ -1880,8 +2034,8 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
     outerBlack.Thickness = 3
     outerBlack.Color = Color3.fromRGB(22, 5, 36)
 
-    local onColor = Color3.fromRGB(182, 130, 248)
-    local offColor = Color3.fromRGB(154, 102, 224)
+    local onColor = Color3.fromRGB(92, 50, 145)
+    local offColor = Color3.fromRGB(54, 20, 88)
 
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, -6, 1, -5)
@@ -1932,17 +2086,18 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
     gloss.Parent = btn
     Instance.new("UICorner", gloss).CornerRadius = UDim.new(0, 9)
 
-    local LIME_COLOR = Color3.fromRGB(180, 255, 75)
-    local OFF_COLOR = Color3.fromRGB(255, 255, 255)
+    local LIME_COLOR = Color3.fromRGB(180, 255, 115)
+    local OFF_COLOR = Color3.fromRGB(255, 215, 220)
 
     local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -66, 1, 0)
-    label.Position = UDim2.fromOffset(12, 0)
+    label.Size = UDim2.new(1, -12, 1, 0)
+    label.Position = UDim2.fromOffset(6, 0)
     label.BackgroundTransparency = 1
     label.TextColor3 = state and LIME_COLOR or OFF_COLOR
-    label.TextSize = 14
+    label.TextSize = 13
+    label.TextWrapped = true
     label.Font = Enum.Font.FredokaOne
-    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextXAlignment = Enum.TextXAlignment.Center
     label.ZIndex = 9
     label.Text = text
     label.Parent = btn
@@ -1976,41 +2131,18 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
         end
     end)
 
-    local switchTrack = Instance.new("Frame")
-    switchTrack.Size = UDim2.fromOffset(42, 22)
-    switchTrack.Position = UDim2.new(1, -48, 0.5, -11)
-    switchTrack.BackgroundColor3 = Color3.fromRGB(36, 12, 58)
-    switchTrack.BorderSizePixel = 0
-    switchTrack.ZIndex = 9
-    switchTrack.Parent = btn
-    Instance.new("UICorner", switchTrack).CornerRadius = UDim.new(1, 0)
-    local stStroke = Instance.new("UIStroke")
-    stStroke.Parent = switchTrack
-    stStroke.Thickness = 2.2
-    stStroke.Color = Color3.fromRGB(22, 5, 36)
-
-    local thumb = Instance.new("Frame")
-    thumb.Size = UDim2.fromOffset(18, 18)
-    thumb.Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2)
-    thumb.BackgroundColor3 = state and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(175, 175, 185)
-    thumb.BorderSizePixel = 0
-    thumb.ZIndex = 10
-    thumb.Parent = switchTrack
-    Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
-
     Library.AttachInteractiveEffects(btn, btnShadow)
 
     local function setVisual(val: boolean)
         state = val
         limeGrad.Enabled = state
         local labelColor = state and LIME_COLOR or OFF_COLOR
-        local thumbColor = state and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(175, 175, 185)
+        local rimColor = state and GREEN_RIM or RED_RIM
+        local bodyColor = state and onColor or offColor
 
         TweenService:Create(label, toggleSlide, { TextColor3 = labelColor }):Play()
-        TweenService:Create(thumb, toggleSlide, {
-            Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
-            BackgroundColor3 = thumbColor
-        }):Play()
+        TweenService:Create(btnRim, toggleSlide, { BackgroundColor3 = rimColor }):Play()
+        TweenService:Create(btn, toggleSlide, { BackgroundColor3 = bodyColor }):Play()
     end
 
     btn.Activated:Connect(function()
