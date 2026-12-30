@@ -167,7 +167,7 @@ local GAME_REGISTRY: {{
 print("[Loader] 🔍 กำลังตรวจสอบแมพ... PlaceId =", game.PlaceId)
 
 local detected = false
-local retryTimeout = 15
+local retryTimeout = 6
 local retryStart = tick()
 
 repeat
@@ -184,9 +184,6 @@ repeat
 until detected or (tick() - retryStart > retryTimeout)
 
 if not detected then
-    warn("[Loader] ⚠️ ไม่สามารถระบุแมพได้ภายใน", retryTimeout, "วินาที — PlaceId:", game.PlaceId)
-    warn("[Loader] ReplicatedStorage children:")
-    for _, child in ipairs(RS:GetChildren()) do
-        warn("  •", child.Name, "(", child.ClassName, ")")
-    end
+    print("[Loader] 🌐 ไม่พบในรายการแมพ → โหลด Universal Player & ESP Hub (PlaceId:", game.PlaceId, ")")
+    runRemoteScript("Universal/main.luau")
 end
