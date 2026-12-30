@@ -525,18 +525,6 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     local dragStartMouse = Vector3.new()
     local dragStartPos = UDim2.new()
 
-    outerBorder.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            isDragging = true
-            dragStartMouse = input.Position
-            dragStartPos = outerBorder.Position
-
-            ghostFrame.Size = outerBorder.Size
-            ghostFrame.Position = outerBorder.Position
-            ghostFrame.Visible = true
-        end
-    end)
-
     UserInputService.InputChanged:Connect(function(input)
         if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStartMouse
@@ -591,6 +579,18 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     titlePlate.ZIndex = 4
     titlePlate.Parent = titleRim
     Instance.new("UICorner", titlePlate).CornerRadius = UDim.new(0, 13)
+
+    titleRim.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            isDragging = true
+            dragStartMouse = input.Position
+            dragStartPos = outerBorder.Position
+
+            ghostFrame.Size = outerBorder.Size
+            ghostFrame.Position = outerBorder.Position
+            ghostFrame.Visible = true
+        end
+    end)
 
     local titleLabel = Instance.new("TextLabel")
     titleLabel.Size = UDim2.new(0, 185, 1, 0)
@@ -1902,30 +1902,41 @@ function Library:_ensureBaseTabs()
             local lbl = deleteKeyBtn and deleteKeyBtn:FindFirstChildOfClass("TextLabel")
             if lbl then lbl.Text = "Press any key..." end
         end)
-        local undoBtn = playerTab:CreateActionButton("Left", "Undo", 424, Color3.fromRGB(245, 195, 55), Color3.fromRGB(255, 195, 45), function()
+        local undoRedoRow = Instance.new("Frame")
+        undoRedoRow.Size = UDim2.new(1, 0, 0, 44)
+        undoRedoRow.Position = UDim2.fromOffset(0, 428)
+        undoRedoRow.BackgroundTransparency = 1
+        undoRedoRow.ZIndex = 4
+        undoRedoRow.Parent = playerTab:GetColumn("Left")
+
+        local undoSlot = Instance.new("Frame")
+        undoSlot.Size = UDim2.new(0.485, 0, 1, 0)
+        undoSlot.Position = UDim2.new(0, 0, 0, 0)
+        undoSlot.BackgroundTransparency = 1
+        undoSlot.ZIndex = 4
+        undoSlot.Parent = undoRedoRow
+
+        local redoSlot = Instance.new("Frame")
+        redoSlot.Size = UDim2.new(0.485, 0, 1, 0)
+        redoSlot.Position = UDim2.new(0.515, 0, 0, 0)
+        redoSlot.BackgroundTransparency = 1
+        redoSlot.ZIndex = 4
+        redoSlot.Parent = undoRedoRow
+
+        self:CreateActionButton(undoSlot, "Undo", 0, Color3.fromRGB(245, 195, 55), Color3.fromRGB(255, 195, 45), function()
             local entry = table.remove(undoStack)
             if entry and entry.Obj then
                 pcall(function() entry.Obj.Parent = entry.Parent end)
                 table.insert(redoStack, entry)
             end
         end)
-        if undoBtn and undoBtn.Parent and undoBtn.Parent.Parent then
-            local sh = undoBtn.Parent.Parent :: Frame
-            sh.Size = UDim2.new(0.485, 0, 0, 44)
-            sh.Position = UDim2.new(0.00, 0, 0, 424)
-        end
-        local redoBtn = playerTab:CreateActionButton("Left", "Redo", 424, Color3.fromRGB(85, 210, 255), Color3.fromRGB(70, 185, 245), function()
+        self:CreateActionButton(redoSlot, "Redo", 0, Color3.fromRGB(85, 210, 255), Color3.fromRGB(70, 185, 245), function()
             local entry = table.remove(redoStack)
             if entry and entry.Obj then
                 pcall(function() entry.Obj.Parent = nil end)
                 table.insert(undoStack, entry)
             end
         end)
-        if redoBtn and redoBtn.Parent and redoBtn.Parent.Parent then
-            local sh = redoBtn.Parent.Parent :: Frame
-            sh.Size = UDim2.new(0.485, 0, 0, 44)
-            sh.Position = UDim2.new(0.515, 0, 0, 424)
-        end
 
         -- Right Column: Hitbox Expander
         playerTab:CreateToggle("Right", "Hitbox Expander", 0, toggleColors, baseState.HitboxEnabled, function(v)
