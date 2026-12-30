@@ -1625,6 +1625,10 @@ function Library:CreateTab(name: string)
         return libSelf:CreateSlider(self:GetColumn(side), title, yPos, minVal, maxVal, defaultVal, suffix, callback)
     end
 
+    function tabObj:CreateMiniToggle(side: string, text: string, xScale: number, wScale: number, yPos: number, default: boolean, callback: (boolean) -> ())
+        return libSelf:CreateMiniToggle(self:GetColumn(side), text, xScale, wScale, yPos, default, callback)
+    end
+
     function tabObj:Show()
         libSelf:SelectTab(self)
     end
@@ -1670,9 +1674,10 @@ function Library:_ensureBaseTabs()
         SpeedEnabled = false,
         WalkSpeed = 36,
         Noclip = false,
+        Potato = false,
         InfJump = false,
         Fly = false,
-        Fullbright = false,
+        Might = false,
         EspEnabled = false,
         EspLine = true,
         EspBox = true,
@@ -1688,6 +1693,83 @@ function Library:_ensureBaseTabs()
         GlobalShadows = game:GetService("Lighting").GlobalShadows,
         Ambient = game:GetService("Lighting").Ambient,
     }
+
+    local potatoBackup = {
+        Saved = false,
+        GlobalShadows = true,
+        Decoration = true,
+        QualityLevel = 0,
+        Effects = {},
+        Parts = {},
+    }
+
+    local function applyPotato(enable: boolean)
+        local L = game:GetService("Lighting")
+        if enable then
+            if not potatoBackup.Saved then
+                potatoBackup.Saved = true
+                potatoBackup.GlobalShadows = L.GlobalShadows
+                pcall(function()
+                    potatoBackup.Decoration = workspace.Terrain.Decoration
+                end)
+                pcall(function()
+                    local rend = settings():FindFirstChild("Rendering")
+                    if rend then potatoBackup.QualityLevel = rend.QualityLevel end
+                end)
+            end
+            L.GlobalShadows = false
+            pcall(function() workspace.Terrain.Decoration = false end)
+            pcall(function()
+                local rend = settings():FindFirstChild("Rendering")
+                if rend then rend.QualityLevel = 1 end
+            end)
+            for _, inst in ipairs(L:GetChildren()) do
+                if inst:IsA("PostEffect") or inst:IsA("Atmosphere") then
+                    if potatoBackup.Effects[inst] == nil then
+                        potatoBackup.Effects[inst] = (inst :: any).Enabled ~= nil and (inst :: any).Enabled or true
+                    end
+                    pcall(function() (inst :: any).Enabled = false end)
+                end
+            end
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles") then
+                    if potatoBackup.Effects[d] == nil then
+                        potatoBackup.Effects[d] = (d :: any).Enabled
+                    end
+                    pcall(function() (d :: any).Enabled = false end)
+                elseif d:IsA("BasePart") then
+                    if potatoBackup.Parts[d] == nil then
+                        potatoBackup.Parts[d] = { CastShadow = d.CastShadow, Material = d.Material }
+                    end
+                    d.CastShadow = false
+                    d.Material = Enum.Material.SmoothPlastic
+                end
+            end
+        elseif potatoBackup.Saved then
+            L.GlobalShadows = potatoBackup.GlobalShadows
+            pcall(function() workspace.Terrain.Decoration = potatoBackup.Decoration end)
+            pcall(function()
+                local rend = settings():FindFirstChild("Rendering")
+                if rend then rend.QualityLevel = potatoBackup.QualityLevel end
+            end)
+            for inst, wasEnabled in pairs(potatoBackup.Effects) do
+                if inst and inst.Parent then
+                    pcall(function() (inst :: any).Enabled = wasEnabled end)
+                end
+            end
+            for part, info in pairs(potatoBackup.Parts) do
+                if part and part.Parent then
+                    pcall(function()
+                        part.CastShadow = info.CastShadow
+                        part.Material = info.Material
+                    end)
+                end
+            end
+            table.clear(potatoBackup.Effects)
+            table.clear(potatoBackup.Parts)
+            potatoBackup.Saved = false
+        end
+    end
 
     local function stopFly()
         pcall(function()
@@ -1728,13 +1810,13 @@ function Library:_ensureBaseTabs()
         espTab:CreateToggle("Left", "Player ESP", 0, toggleColors, baseState.EspEnabled, function(v)
             baseState.EspEnabled = v
         end)
-        espTab:CreateToggle("Left", "ESP Line", 50, toggleColors, baseState.EspLine, function(v)
+        espTab:CreateMiniToggle("Left", "Line", 0.00, 0.31, 50, baseState.EspLine, function(v)
             baseState.EspLine = v
         end)
-        espTab:CreateToggle("Left", "ESP Box", 100, toggleColors, baseState.EspBox, function(v)
+        espTab:CreateMiniToggle("Left", "Box", 0.345, 0.31, 50, baseState.EspBox, function(v)
             baseState.EspBox = v
         end)
-        espTab:CreateToggle("Left", "ESP Distance", 150, toggleColors, baseState.EspDistance, function(v)
+        espTab:CreateMiniToggle("Left", "Dist", 0.69, 0.31, 50, baseState.EspDistance, function(v)
             baseState.EspDistance = v
         end)
         espTab:CreateSlider("Right", "Max Distance", 0, 50, 1500, baseState.EspMaxDist, "m", function(v)
@@ -1757,19 +1839,25 @@ function Library:_ensureBaseTabs()
         playerTab:CreateSlider("Left", "WalkSpeed", 50, 16, 150, baseState.WalkSpeed, "", function(v)
             baseState.WalkSpeed = v
         end)
-        playerTab:CreateToggle("Left", "Noclip", 114, toggleColors, baseState.Noclip, function(v)
+        -- 2 Columns: Noclip | Potato
+        playerTab:CreateMiniToggle("Left", "Noclip", 0.00, 0.485, 114, baseState.Noclip, function(v)
             baseState.Noclip = v
             if not v then restoreNoclip() end
         end)
-        playerTab:CreateToggle("Right", "Infinite Jump", 0, toggleColors, baseState.InfJump, function(v)
+        playerTab:CreateMiniToggle("Left", "Potato", 0.515, 0.485, 114, baseState.Potato, function(v)
+            baseState.Potato = v
+            applyPotato(v)
+        end)
+        -- 3 Columns: InfJump | Fly | Might
+        playerTab:CreateMiniToggle("Left", "InfJump", 0.00, 0.31, 162, baseState.InfJump, function(v)
             baseState.InfJump = v
         end)
-        playerTab:CreateToggle("Right", "Fly (WASD + Space/Ctrl)", 50, toggleColors, baseState.Fly, function(v)
+        playerTab:CreateMiniToggle("Left", "Fly", 0.345, 0.31, 162, baseState.Fly, function(v)
             baseState.Fly = v
             if not v then stopFly() end
         end)
-        playerTab:CreateToggle("Right", "Fullbright", 100, toggleColors, baseState.Fullbright, function(v)
-            baseState.Fullbright = v
+        playerTab:CreateMiniToggle("Left", "Might", 0.69, 0.31, 162, baseState.Might, function(v)
+            baseState.Might = v
             if not v then restoreLighting() end
         end)
     end
@@ -1831,7 +1919,7 @@ function Library:_ensureBaseTabs()
             end
         end
 
-        if baseState.Fullbright then
+        if baseState.Might then
             local L = game:GetService("Lighting")
             L.Brightness = 2
             L.ClockTime = 14
@@ -1953,6 +2041,9 @@ function Library:_ensureBaseTabs()
         stopFly()
         restoreNoclip()
         restoreLighting()
+        if baseState.Potato then
+            applyPotato(false)
+        end
     end)
 end
 
@@ -2016,14 +2107,11 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
     btnShadow.Parent = parent
     Instance.new("UICorner", btnShadow).CornerRadius = UDim.new(0, 14)
 
-    local GREEN_RIM = Color3.fromRGB(70, 235, 115)
-    local RED_RIM = Color3.fromRGB(235, 65, 85)
-
     local btnRim = Instance.new("Frame")
     btnRim.Name = "Button3DRim"
     btnRim.Size = UDim2.new(1, 0, 0, 41)
     btnRim.Position = UDim2.fromOffset(0, 0)
-    btnRim.BackgroundColor3 = state and GREEN_RIM or RED_RIM
+    btnRim.BackgroundColor3 = state and Color3.fromRGB(225, 190, 255) or Color3.fromRGB(195, 150, 250)
     btnRim.BorderSizePixel = 0
     btnRim.ZIndex = 6
     btnRim.Parent = btnShadow
@@ -2034,8 +2122,8 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
     outerBlack.Thickness = 3
     outerBlack.Color = Color3.fromRGB(22, 5, 36)
 
-    local onColor = Color3.fromRGB(92, 50, 145)
-    local offColor = Color3.fromRGB(54, 20, 88)
+    local onColor = Color3.fromRGB(182, 130, 248)
+    local offColor = Color3.fromRGB(154, 102, 224)
 
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, -6, 1, -5)
@@ -2086,18 +2174,17 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
     gloss.Parent = btn
     Instance.new("UICorner", gloss).CornerRadius = UDim.new(0, 9)
 
-    local LIME_COLOR = Color3.fromRGB(180, 255, 115)
-    local OFF_COLOR = Color3.fromRGB(255, 215, 220)
+    local LIME_COLOR = Color3.fromRGB(180, 255, 75)
+    local OFF_COLOR = Color3.fromRGB(255, 255, 255)
 
     local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -12, 1, 0)
-    label.Position = UDim2.fromOffset(6, 0)
+    label.Size = UDim2.new(1, -66, 1, 0)
+    label.Position = UDim2.fromOffset(12, 0)
     label.BackgroundTransparency = 1
     label.TextColor3 = state and LIME_COLOR or OFF_COLOR
-    label.TextSize = 13
-    label.TextWrapped = true
+    label.TextSize = 14
     label.Font = Enum.Font.FredokaOne
-    label.TextXAlignment = Enum.TextXAlignment.Center
+    label.TextXAlignment = Enum.TextXAlignment.Left
     label.ZIndex = 9
     label.Text = text
     label.Parent = btn
@@ -2131,18 +2218,120 @@ function Library:CreateToggle(target: any, text: string, yPos: number, _: {On: C
         end
     end)
 
+    local switchTrack = Instance.new("Frame")
+    switchTrack.Size = UDim2.fromOffset(42, 22)
+    switchTrack.Position = UDim2.new(1, -48, 0.5, -11)
+    switchTrack.BackgroundColor3 = Color3.fromRGB(36, 12, 58)
+    switchTrack.BorderSizePixel = 0
+    switchTrack.ZIndex = 9
+    switchTrack.Parent = btn
+    Instance.new("UICorner", switchTrack).CornerRadius = UDim.new(1, 0)
+    local stStroke = Instance.new("UIStroke")
+    stStroke.Parent = switchTrack
+    stStroke.Thickness = 2.2
+    stStroke.Color = Color3.fromRGB(22, 5, 36)
+
+    local thumb = Instance.new("Frame")
+    thumb.Size = UDim2.fromOffset(18, 18)
+    thumb.Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2)
+    thumb.BackgroundColor3 = state and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(175, 175, 185)
+    thumb.BorderSizePixel = 0
+    thumb.ZIndex = 10
+    thumb.Parent = switchTrack
+    Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
+
     Library.AttachInteractiveEffects(btn, btnShadow)
 
     local function setVisual(val: boolean)
         state = val
         limeGrad.Enabled = state
         local labelColor = state and LIME_COLOR or OFF_COLOR
-        local rimColor = state and GREEN_RIM or RED_RIM
-        local bodyColor = state and onColor or offColor
+        local thumbColor = state and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(175, 175, 185)
 
         TweenService:Create(label, toggleSlide, { TextColor3 = labelColor }):Play()
-        TweenService:Create(btnRim, toggleSlide, { BackgroundColor3 = rimColor }):Play()
-        TweenService:Create(btn, toggleSlide, { BackgroundColor3 = bodyColor }):Play()
+        TweenService:Create(thumb, toggleSlide, {
+            Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
+            BackgroundColor3 = thumbColor
+        }):Play()
+    end
+
+    btn.Activated:Connect(function()
+        state = not state
+        setVisual(state)
+        callback(state)
+    end)
+
+    return setVisual
+end
+
+-- ========================================================
+-- COMPACT MINI TOGGLE (2-3 COLUMNS, GREEN ON / RED OFF)
+-- ========================================================
+function Library:CreateMiniToggle(target: any, text: string, xScale: number, wScale: number, yPos: number, default: boolean, callback: (boolean) -> ())
+    local parent: Frame = (typeof(target) == "Instance") and target or self:GetColumn(target)
+    local state = default or false
+
+    local GREEN_RIM = Color3.fromRGB(70, 235, 115)
+    local RED_RIM = Color3.fromRGB(235, 65, 85)
+    local ON_BODY = Color3.fromRGB(92, 50, 145)
+    local OFF_BODY = Color3.fromRGB(54, 20, 88)
+    local ON_TEXT = Color3.fromRGB(180, 255, 115)
+    local OFF_TEXT = Color3.fromRGB(255, 215, 220)
+
+    local shadow = Instance.new("Frame")
+    shadow.Size = UDim2.new(wScale, 0, 0, 40)
+    shadow.Position = UDim2.new(xScale, 0, 0, yPos)
+    shadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
+    shadow.BorderSizePixel = 0
+    shadow.ZIndex = 5
+    shadow.Parent = parent
+    Instance.new("UICorner", shadow).CornerRadius = UDim.new(0, 12)
+
+    local rim = Instance.new("Frame")
+    rim.Size = UDim2.new(1, 0, 0, 37)
+    rim.BackgroundColor3 = state and GREEN_RIM or RED_RIM
+    rim.BorderSizePixel = 0
+    rim.ZIndex = 6
+    rim.Parent = shadow
+    Instance.new("UICorner", rim).CornerRadius = UDim.new(0, 12)
+    local rs = Instance.new("UIStroke", rim)
+    rs.Thickness = 2.5
+    rs.Color = Color3.fromRGB(22, 5, 36)
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -6, 1, -5)
+    btn.Position = UDim2.fromOffset(3, 2)
+    btn.BackgroundColor3 = state and ON_BODY or OFF_BODY
+    btn.BorderSizePixel = 0
+    btn.AutoButtonColor = false
+    btn.Text = ""
+    btn.ClipsDescendants = true
+    btn.ZIndex = 7
+    btn.Parent = rim
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -8, 1, 0)
+    lbl.Position = UDim2.fromOffset(4, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.FredokaOne
+    lbl.TextSize = 12.5
+    lbl.Text = text
+    lbl.TextColor3 = state and ON_TEXT or OFF_TEXT
+    lbl.TextXAlignment = Enum.TextXAlignment.Center
+    lbl.ZIndex = 8
+    lbl.Parent = btn
+    local ls = Instance.new("UIStroke", lbl)
+    ls.Thickness = 2.4
+    ls.Color = Color3.fromRGB(22, 5, 36)
+
+    Library.AttachInteractiveEffects(btn, shadow)
+
+    local function setVisual(val: boolean)
+        state = val
+        TweenService:Create(rim, toggleSlide, { BackgroundColor3 = state and GREEN_RIM or RED_RIM }):Play()
+        TweenService:Create(btn, toggleSlide, { BackgroundColor3 = state and ON_BODY or OFF_BODY }):Play()
+        TweenService:Create(lbl, toggleSlide, { TextColor3 = state and ON_TEXT or OFF_TEXT }):Play()
     end
 
     btn.Activated:Connect(function()
