@@ -1598,6 +1598,15 @@ function Library:_ensureBaseTabs()
         InfJump = false,
         Fly = false,
         Might = false,
+        InstantInteract = false,
+        InteractReach = false,
+        InteractReachDist = 50,
+        HitboxEnabled = false,
+        HitboxTarget = "All",
+        HitboxSize = 15,
+        HitboxTransparency = 50,
+        ClickDeleteEnabled = false,
+        ClickDeleteKey = Enum.KeyCode.LeftAlt,
         EspEnabled = false,
         EspLine = true,
         EspBox = true,
@@ -1644,9 +1653,9 @@ function Library:_ensureBaseTabs()
                 if rend then rend.QualityLevel = 1 end
             end)
             for _, inst in ipairs(L:GetChildren()) do
-                if inst:IsA("PostEffect") or inst:IsA("Atmosphere") then
+                if inst:IsA("PostEffect") then
                     if potatoBackup.Effects[inst] == nil then
-                        potatoBackup.Effects[inst] = (inst :: any).Enabled ~= nil and (inst :: any).Enabled or true
+                        potatoBackup.Effects[inst] = (inst :: any).Enabled
                     end
                     pcall(function() (inst :: any).Enabled = false end)
                 end
@@ -1725,6 +1734,93 @@ function Library:_ensureBaseTabs()
         end)
     end
 
+    local promptHoldBackup = setmetatable({}, { __mode = "k" })
+    local reachDistBackup = setmetatable({}, { __mode = "k" })
+
+    local function applyInteractToInstance(inst: Instance)
+        if inst:IsA("ProximityPrompt") then
+            if baseState.InstantInteract then
+                if promptHoldBackup[inst] == nil then
+                    promptHoldBackup[inst] = inst.HoldDuration
+                end
+                inst.HoldDuration = 0
+            elseif promptHoldBackup[inst] ~= nil then
+                inst.HoldDuration = promptHoldBackup[inst]
+                promptHoldBackup[inst] = nil
+            end
+
+            if baseState.InteractReach then
+                if reachDistBackup[inst] == nil then
+                    reachDistBackup[inst] = inst.MaxActivationDistance
+                end
+                inst.MaxActivationDistance = baseState.InteractReachDist
+            elseif reachDistBackup[inst] ~= nil then
+                inst.MaxActivationDistance = reachDistBackup[inst]
+                reachDistBackup[inst] = nil
+            end
+        elseif inst:IsA("ClickDetector") then
+            if baseState.InteractReach then
+                if reachDistBackup[inst] == nil then
+                    reachDistBackup[inst] = inst.MaxActivationDistance
+                end
+                inst.MaxActivationDistance = baseState.InteractReachDist
+            elseif reachDistBackup[inst] ~= nil then
+                inst.MaxActivationDistance = reachDistBackup[inst]
+                reachDistBackup[inst] = nil
+            end
+        end
+    end
+
+    local function syncAllInteract()
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("ProximityPrompt") or d:IsA("ClickDetector") then
+                pcall(applyInteractToInstance, d)
+            end
+        end
+    end
+
+    local hitboxBackup = setmetatable({}, { __mode = "k" })
+    local function restoreHitbox(hrp: BasePart)
+        local orig = hitboxBackup[hrp]
+        if not orig then return end
+        pcall(function()
+            hrp.Size = orig.Size
+            hrp.Transparency = orig.Transparency
+            hrp.CanCollide = orig.CanCollide
+            hrp.Massless = orig.Massless
+        end)
+        hitboxBackup[hrp] = nil
+    end
+
+    local function restoreAllHitboxes()
+        for hrp in pairs(hitboxBackup) do
+            if typeof(hrp) == "Instance" and hrp:IsA("BasePart") then
+                restoreHitbox(hrp)
+            end
+        end
+        table.clear(hitboxBackup)
+    end
+
+    local function getHitboxPlayerList(): {string}
+        local list = { "All" }
+        local names = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= Players.LocalPlayer then
+                table.insert(names, plr.Name)
+            end
+        end
+        table.sort(names)
+        for _, n in ipairs(names) do
+            table.insert(list, n)
+        end
+        return list
+    end
+
+    local undoStack: {{ Obj: Instance, Parent: Instance? }} = {}
+    local redoStack: {{ Obj: Instance, Parent: Instance? }} = {}
+    local isBindingDeleteKey = false
+    local deleteKeyBtn: TextButton? = nil
+
     if not self:_hasTab("ESP") then
         local espTab = self:CreateTab("ESP")
         espTab:CreateToggle("Left", "Player ESP", 0, toggleColors, baseState.EspEnabled, function(v)
@@ -1759,12 +1855,16 @@ function Library:_ensureBaseTabs()
         playerTab:CreateSlider("Left", "WalkSpeed", 50, 16, 150, baseState.WalkSpeed, "", function(v)
             baseState.WalkSpeed = v
         end)
-        -- 2 Columns: Noclip | Potato
-        playerTab:CreateMiniToggle("Left", "Noclip", 0.00, 0.485, 114, baseState.Noclip, function(v)
+        -- 3 Columns: Noclip | Instant E | Potato
+        playerTab:CreateMiniToggle("Left", "Noclip", 0.00, 0.31, 114, baseState.Noclip, function(v)
             baseState.Noclip = v
             if not v then restoreNoclip() end
         end)
-        playerTab:CreateMiniToggle("Left", "Potato", 0.515, 0.485, 114, baseState.Potato, function(v)
+        playerTab:CreateMiniToggle("Left", "Instant E", 0.345, 0.31, 114, baseState.InstantInteract, function(v)
+            baseState.InstantInteract = v
+            syncAllInteract()
+        end)
+        playerTab:CreateMiniToggle("Left", "Potato", 0.69, 0.31, 114, baseState.Potato, function(v)
             baseState.Potato = v
             applyPotato(v)
         end)
@@ -1780,6 +1880,69 @@ function Library:_ensureBaseTabs()
             baseState.Might = v
             if not v then restoreLighting() end
         end)
+
+        -- Interact Reach + Distance Slider
+        playerTab:CreateToggle("Left", "Interact Reach", 210, toggleColors, baseState.InteractReach, function(v)
+            baseState.InteractReach = v
+            syncAllInteract()
+        end)
+        playerTab:CreateSlider("Left", "Reach Distance", 260, 10, 200, baseState.InteractReachDist, "m", function(v)
+            baseState.InteractReachDist = v
+            if baseState.InteractReach then
+                syncAllInteract()
+            end
+        end)
+
+        -- Click-Delete Object + Keybind + Undo/Redo
+        playerTab:CreateToggle("Left", "Click-Delete Object", 324, toggleColors, baseState.ClickDeleteEnabled, function(v)
+            baseState.ClickDeleteEnabled = v
+        end)
+        deleteKeyBtn = playerTab:CreateActionButton("Left", "Keybind: " .. baseState.ClickDeleteKey.Name, 374, Color3.fromRGB(98, 52, 148), Color3.fromRGB(154, 102, 224), function()
+            isBindingDeleteKey = true
+            local lbl = deleteKeyBtn and deleteKeyBtn:FindFirstChildOfClass("TextLabel")
+            if lbl then lbl.Text = "Press any key..." end
+        end)
+        local undoBtn = playerTab:CreateActionButton("Left", "Undo", 424, Color3.fromRGB(245, 195, 55), Color3.fromRGB(255, 195, 45), function()
+            local entry = table.remove(undoStack)
+            if entry and entry.Obj then
+                pcall(function() entry.Obj.Parent = entry.Parent end)
+                table.insert(redoStack, entry)
+            end
+        end)
+        if undoBtn and undoBtn.Parent and undoBtn.Parent.Parent then
+            local sh = undoBtn.Parent.Parent :: Frame
+            sh.Size = UDim2.new(0.485, 0, 0, 44)
+            sh.Position = UDim2.new(0.00, 0, 0, 424)
+        end
+        local redoBtn = playerTab:CreateActionButton("Left", "Redo", 424, Color3.fromRGB(85, 210, 255), Color3.fromRGB(70, 185, 245), function()
+            local entry = table.remove(redoStack)
+            if entry and entry.Obj then
+                pcall(function() entry.Obj.Parent = nil end)
+                table.insert(undoStack, entry)
+            end
+        end)
+        if redoBtn and redoBtn.Parent and redoBtn.Parent.Parent then
+            local sh = redoBtn.Parent.Parent :: Frame
+            sh.Size = UDim2.new(0.485, 0, 0, 44)
+            sh.Position = UDim2.new(0.515, 0, 0, 424)
+        end
+
+        -- Right Column: Hitbox Expander
+        playerTab:CreateToggle("Right", "Hitbox Expander", 0, toggleColors, baseState.HitboxEnabled, function(v)
+            baseState.HitboxEnabled = v
+            if not v then restoreAllHitboxes() end
+        end)
+        local hitboxDrop = playerTab:CreateDropdown("Right", "Target", 50, getHitboxPlayerList(), baseState.HitboxTarget, 5, function(val)
+            baseState.HitboxTarget = tostring(val)
+        end)
+        playerTab:CreateSlider("Right", "Hitbox Size", 102, 2, 50, baseState.HitboxSize, "", function(v)
+            baseState.HitboxSize = v
+        end)
+        playerTab:CreateSlider("Right", "Transparency", 166, 0, 100, baseState.HitboxTransparency, "%", function(v)
+            baseState.HitboxTransparency = v
+        end)
+
+        self._hitboxDrop = hitboxDrop
     end
 
     -- Engine Connections
@@ -1846,6 +2009,92 @@ function Library:_ensureBaseTabs()
             L.FogEnd = 100000
             L.GlobalShadows = false
             L.Ambient = Color3.fromRGB(178, 178, 178)
+        end
+
+        if baseState.HitboxEnabled then
+            local sz = baseState.HitboxSize
+            local tr = baseState.HitboxTransparency / 100
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= lp then
+                    local pChar = plr.Character
+                    local pHrp = pChar and pChar:FindFirstChild("HumanoidRootPart")
+                    if pHrp and pHrp:IsA("BasePart") then
+                        local match = (baseState.HitboxTarget == "All") or (plr.Name == baseState.HitboxTarget)
+                        if match then
+                            if hitboxBackup[pHrp] == nil then
+                                hitboxBackup[pHrp] = {
+                                    Size = pHrp.Size,
+                                    Transparency = pHrp.Transparency,
+                                    CanCollide = pHrp.CanCollide,
+                                    Massless = pHrp.Massless,
+                                }
+                            end
+                            pHrp.Size = Vector3.new(sz, sz, sz)
+                            pHrp.Transparency = tr
+                            pHrp.CanCollide = false
+                            pHrp.Massless = true
+                        elseif hitboxBackup[pHrp] ~= nil then
+                            restoreHitbox(pHrp)
+                        end
+                    end
+                end
+            end
+        end
+    end))
+
+    table.insert(conns, workspace.DescendantAdded:Connect(function(d)
+        if (baseState.InstantInteract or baseState.InteractReach) and (d:IsA("ProximityPrompt") or d:IsA("ClickDetector")) then
+            task.defer(function()
+                if d and d.Parent then
+                    pcall(applyInteractToInstance, d)
+                end
+            end)
+        end
+    end))
+
+    local function refreshHitboxPlayers()
+        if self._hitboxDrop and type(self._hitboxDrop.SetOptions) == "function" then
+            self._hitboxDrop.SetOptions(getHitboxPlayerList())
+        end
+    end
+    table.insert(conns, Players.PlayerAdded:Connect(refreshHitboxPlayers))
+    table.insert(conns, Players.PlayerRemoving:Connect(function()
+        task.defer(refreshHitboxPlayers)
+    end))
+
+    table.insert(conns, UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if isBindingDeleteKey and input.UserInputType == Enum.UserInputType.Keyboard then
+            isBindingDeleteKey = false
+            if input.KeyCode ~= Enum.KeyCode.Escape and input.KeyCode ~= Enum.KeyCode.Backspace then
+                baseState.ClickDeleteKey = input.KeyCode
+            end
+            local lbl = deleteKeyBtn and deleteKeyBtn:FindFirstChildOfClass("TextLabel")
+            if lbl then lbl.Text = "Keybind: " .. baseState.ClickDeleteKey.Name end
+            return
+        end
+
+        if gameProcessed then return end
+        if baseState.ClickDeleteEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if UserInputService:IsKeyDown(baseState.ClickDeleteKey) then
+                local cam = workspace.CurrentCamera
+                if not cam then return end
+                local mPos = UserInputService:GetMouseLocation()
+                local ray = cam:ViewportPointToRay(mPos.X, mPos.Y)
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                local lpChar = Players.LocalPlayer and Players.LocalPlayer.Character
+                params.FilterDescendantsInstances = lpChar and { lpChar } or {}
+                local res = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+                local hitInst = res and res.Instance
+                if hitInst and hitInst:IsA("BasePart") and hitInst ~= workspace.Terrain then
+                    table.insert(undoStack, { Obj = hitInst, Parent = hitInst.Parent })
+                    if #undoStack > 100 then
+                        table.remove(undoStack, 1)
+                    end
+                    table.clear(redoStack)
+                    hitInst.Parent = nil
+                end
+            end
         end
     end))
 
@@ -1964,6 +2213,12 @@ function Library:_ensureBaseTabs()
         if baseState.Potato then
             applyPotato(false)
         end
+        baseState.InstantInteract = false
+        baseState.InteractReach = false
+        syncAllInteract()
+        restoreAllHitboxes()
+        table.clear(undoStack)
+        table.clear(redoStack)
     end)
 end
 
