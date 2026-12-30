@@ -919,12 +919,50 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
 
         applyCartoonSurface(trayInner, 3, 17, true)
 
-        local container = Instance.new("Frame")
-        container.Size = UDim2.new(1, -20, 1, -20)
-        container.Position = UDim2.fromOffset(10, 10)
+        local container = Instance.new("ScrollingFrame")
+        container.Size = UDim2.new(1, -12, 1, -16)
+        container.Position = UDim2.fromOffset(6, 8)
         container.BackgroundTransparency = 1
+        container.BorderSizePixel = 0
+        container.ScrollBarThickness = 0
+        container.ScrollingDirection = Enum.ScrollingDirection.Y
+        container.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+        container.CanvasSize = UDim2.fromOffset(0, 0)
+        container.ClipsDescendants = true
         container.ZIndex = 4
         container.Parent = trayInner
+
+        local pad = Instance.new("UIPadding")
+        pad.PaddingLeft = UDim.new(0, 4)
+        pad.PaddingRight = UDim.new(0, 4)
+        pad.PaddingTop = UDim.new(0, 2)
+        pad.Parent = container
+
+        local function updateCanvasSize()
+            local maxY = 0
+            for _, child in ipairs(container:GetChildren()) do
+                if child:IsA("GuiObject") and child.Visible then
+                    local bottom = child.Position.Y.Offset + child.Size.Y.Offset
+                    if bottom > maxY then
+                        maxY = bottom
+                    end
+                end
+            end
+            container.CanvasSize = UDim2.fromOffset(0, maxY + 12)
+        end
+
+        container.ChildAdded:Connect(function(child)
+            if child:IsA("GuiObject") then
+                child:GetPropertyChangedSignal("Position"):Connect(updateCanvasSize)
+                child:GetPropertyChangedSignal("Size"):Connect(updateCanvasSize)
+                child:GetPropertyChangedSignal("Visible"):Connect(updateCanvasSize)
+            end
+            task.defer(updateCanvasSize)
+        end)
+        container.ChildRemoved:Connect(function()
+            task.defer(updateCanvasSize)
+        end)
+
         return container, trayRim
     end
 
@@ -944,179 +982,37 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     end
 
     -- ========================================================
-    -- SETTINGS MODAL (3D TRAY THEME)
+    -- SETTINGS PAGE (2-COLUMN STANDARD LAYOUT)
     -- ========================================================
-    local settingDim = Instance.new("TextButton")
-    settingDim.Name = "SettingDimBackdrop"
-    settingDim.Size = UDim2.fromScale(1, 1)
-    settingDim.BackgroundColor3 = Color3.fromRGB(12, 3, 20)
-    settingDim.BackgroundTransparency = 0.55
-    settingDim.Text = ""
-    settingDim.AutoButtonColor = false
-    settingDim.BorderSizePixel = 0
-    settingDim.ZIndex = 69
-    settingDim.Visible = false
-    settingDim.Parent = card
+    local settingsPage = Instance.new("Frame")
+    settingsPage.Name = "SettingsPage"
+    settingsPage.Size = UDim2.fromScale(1, 1)
+    settingsPage.BackgroundTransparency = 1
+    settingsPage.Visible = false
+    settingsPage.ZIndex = 3
+    settingsPage.Parent = mainView
 
-    local smOuter = Instance.new("Frame")
-    smOuter.Name = "SettingsModal"
-    smOuter.Size = UDim2.fromOffset(340, 380)
-    smOuter.Position = UDim2.new(0.5, -170, 0.5, -190)
-    smOuter.BackgroundColor3 = Color3.fromRGB(185, 140, 245)
-    smOuter.BorderSizePixel = 0
-    smOuter.ZIndex = 70
-    smOuter.Active = true
-    smOuter.Visible = false
-    smOuter.Parent = card
-    Instance.new("UICorner", smOuter).CornerRadius = UDim.new(0, 22)
-    
-    local smOuterStroke = Instance.new("UIStroke")
-    smOuterStroke.Parent = smOuter
-    smOuterStroke.Thickness = 4
-    smOuterStroke.Color = Color3.fromRGB(24, 6, 38)
+    local settingsLeft, _ = createColumnTray(UDim2.new(0, 0, 0, 0), UDim2.new(0.5, -5, 1, 0), settingsPage)
+    local settingsRight, _ = createColumnTray(UDim2.new(0.5, 5, 0, 0), UDim2.new(0.5, -5, 1, 0), settingsPage)
 
-    local smInner = Instance.new("Frame")
-    smInner.Size = UDim2.new(1, -6, 1, -6)
-    smInner.Position = UDim2.fromOffset(3, 3)
-    smInner.BackgroundColor3 = Color3.fromRGB(38, 12, 62)
-    smInner.BorderSizePixel = 0
-    smInner.ClipsDescendants = true
-    smInner.ZIndex = 71
-    smInner.Parent = smOuter
-    Instance.new("UICorner", smInner).CornerRadius = UDim.new(0, 19)
-
-    -- พื้นหลังลวดลายขยับไล่จากขวาบนลงซ้ายล่างแบบลูป (Top-Right to Bottom-Left)
-    local smPatternClipper = Instance.new("Frame")
-    smPatternClipper.Name = "SettingsPatternClipper"
-    smPatternClipper.Size = UDim2.fromScale(1, 1)
-    smPatternClipper.BackgroundTransparency = 1
-    smPatternClipper.ClipsDescendants = true
-    smPatternClipper.ZIndex = 71
-    smPatternClipper.Parent = smInner
-    Instance.new("UICorner", smPatternClipper).CornerRadius = UDim.new(0, 19)
-
-    local smMovingPattern = Instance.new("ImageLabel")
-    smMovingPattern.Name = "SettingsMovingPattern"
-    smMovingPattern.Size = UDim2.new(1, 56, 1, 56)
-    smMovingPattern.Position = UDim2.fromOffset(0, -28)
-    smMovingPattern.BackgroundTransparency = 1
-    smMovingPattern.Image = "rbxassetid://6071575925"
-    smMovingPattern.ImageColor3 = Color3.fromRGB(215, 175, 255)
-    smMovingPattern.ImageTransparency = 0.88
-    smMovingPattern.ScaleType = Enum.ScaleType.Tile
-    smMovingPattern.TileSize = UDim2.fromOffset(28, 28)
-    smMovingPattern.ZIndex = 71
-    smMovingPattern.Parent = smPatternClipper
-
-    task.spawn(function()
-        local loopTime = 4.5
-        while smMovingPattern and smMovingPattern.Parent do
-            if Library.Settings.Animations and Library.Settings.MovingPattern then
-                smMovingPattern.Position = UDim2.fromOffset(0, -28)
-                local twDiag = TweenService:Create(smMovingPattern, TweenInfo.new(loopTime, Enum.EasingStyle.Linear), {
-                    Position = UDim2.fromOffset(-28, 0)
-                })
-                twDiag:Play()
-                task.wait(loopTime)
-            else
-                task.wait(0.5)
-            end
-        end
-    end)
-
-    local smTitleRim = Instance.new("Frame")
-    smTitleRim.Size = UDim2.new(1, -20, 0, 38)
-    smTitleRim.Position = UDim2.fromOffset(10, 10)
-    smTitleRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
-    smTitleRim.BorderSizePixel = 0
-    smTitleRim.ZIndex = 72
-    smTitleRim.Parent = smInner
-    Instance.new("UICorner", smTitleRim).CornerRadius = UDim.new(0, 12)
-    local smtrStroke = Instance.new("UIStroke")
-    smtrStroke.Parent = smTitleRim
-    smtrStroke.Thickness = 2.5
-    smtrStroke.Color = Color3.fromRGB(22, 5, 36)
-
-    local smTitlePlate = Instance.new("Frame")
-    smTitlePlate.Size = UDim2.new(1, -4, 1, -4)
-    smTitlePlate.Position = UDim2.fromOffset(2, 2)
-    smTitlePlate.BackgroundColor3 = Color3.fromRGB(40, 14, 66)
-    smTitlePlate.BorderSizePixel = 0
-    smTitlePlate.ZIndex = 73
-    smTitlePlate.Parent = smTitleRim
-    Instance.new("UICorner", smTitlePlate).CornerRadius = UDim.new(0, 10)
-
-    local smTitle = Instance.new("TextLabel")
-    smTitle.Size = UDim2.fromScale(1, 1)
-    smTitle.Position = UDim2.fromOffset(0, 0)
-    smTitle.BackgroundTransparency = 1
-    smTitle.Text = "SETTINGS"
-    smTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-    smTitle.TextSize = 18
-    smTitle.Font = Enum.Font.FredokaOne
-    smTitle.TextXAlignment = Enum.TextXAlignment.Center
-    smTitle.ZIndex = 74
-    smTitle.Parent = smTitlePlate
-    local smts = Instance.new("UIStroke")
-    smts.Parent = smTitle
-    smts.Thickness = 3
-    smts.Color = Color3.fromRGB(22, 5, 36)
-
-    local smTitleRainbow = Instance.new("UIGradient")
-    smTitleRainbow.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 80, 80)),
-        ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 190, 50)),
-        ColorSequenceKeypoint.new(0.40, Color3.fromRGB(255, 245, 85)),
-        ColorSequenceKeypoint.new(0.60, Color3.fromRGB(85, 240, 130)),
-        ColorSequenceKeypoint.new(0.80, Color3.fromRGB(85, 210, 255)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(220, 100, 255))
-    })
-    smTitleRainbow.Parent = smTitle
-
-    task.spawn(function()
-        while smTitle and smTitle.Parent do
-            if Library.Settings.Animations then
-                smTitleRainbow.Offset = Vector2.new(-1, 0)
-                local twSm = TweenService:Create(smTitleRainbow, TweenInfo.new(3, Enum.EasingStyle.Linear), {
-                    Offset = Vector2.new(1, 0)
-                })
-                twSm:Play()
-                twSm.Completed:Wait()
-            else
-                task.wait(0.5)
-            end
-        end
-    end)
-
-    local settingsScroll = Instance.new("ScrollingFrame")
-    settingsScroll.Size = UDim2.new(1, -20, 1, -62)
-    settingsScroll.Position = UDim2.fromOffset(10, 54)
-    settingsScroll.BackgroundTransparency = 1
-    settingsScroll.BorderSizePixel = 0
-    settingsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    settingsScroll.ZIndex = 72
-    settingsScroll.Parent = smInner
-    Library.ApplyCartoonScrollbar(settingsScroll)
-
-    local sLayout = Instance.new("UIListLayout")
-    sLayout.Parent = settingsScroll
-    sLayout.Padding = UDim.new(0, 6)
-
+    local sLeftY = 0
     local function createSettingRow(text: string, settingKey: string, onToggle: ((boolean) -> ())?)
         local rowShadow = Instance.new("Frame")
-        rowShadow.Size = UDim2.new(1, -8, 0, 42)
+        rowShadow.Size = UDim2.new(1, 0, 0, 42)
+        rowShadow.Position = UDim2.fromOffset(0, sLeftY)
         rowShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
         rowShadow.BorderSizePixel = 0
-        rowShadow.ZIndex = 73
-        rowShadow.Parent = settingsScroll
+        rowShadow.ZIndex = 4
+        rowShadow.Parent = settingsLeft
         Instance.new("UICorner", rowShadow).CornerRadius = UDim.new(0, 12)
+        sLeftY = sLeftY + 48
 
         local rowRim = Instance.new("Frame")
         rowRim.Size = UDim2.new(1, 0, 0, 39)
         rowRim.Position = UDim2.fromOffset(0, 0)
         rowRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
         rowRim.BorderSizePixel = 0
-        rowRim.ZIndex = 74
+        rowRim.ZIndex = 5
         rowRim.Parent = rowShadow
         Instance.new("UICorner", rowRim).CornerRadius = UDim.new(0, 12)
         local rs = Instance.new("UIStroke")
@@ -1129,7 +1025,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         row.Position = UDim2.fromOffset(2, 2)
         row.BackgroundColor3 = Color3.fromRGB(44, 14, 70)
         row.BorderSizePixel = 0
-        row.ZIndex = 75
+        row.ZIndex = 6
         row.Parent = rowRim
         Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
 
@@ -1142,7 +1038,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         lbl.TextSize = 12.5
         lbl.Font = Enum.Font.FredokaOne
         lbl.TextXAlignment = Enum.TextXAlignment.Left
-        lbl.ZIndex = 76
+        lbl.ZIndex = 7
         lbl.Parent = row
         local ls = Instance.new("UIStroke")
         ls.Parent = lbl
@@ -1156,7 +1052,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         switchTrack.Text = ""
         switchTrack.BorderSizePixel = 0
         switchTrack.AutoButtonColor = false
-        switchTrack.ZIndex = 76
+        switchTrack.ZIndex = 7
         switchTrack.Parent = row
         Instance.new("UICorner", switchTrack).CornerRadius = UDim.new(1, 0)
         local sts = Instance.new("UIStroke")
@@ -1169,7 +1065,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         thumb.Position = Library.Settings[settingKey] and UDim2.fromOffset(23, 2) or UDim2.fromOffset(2, 2)
         thumb.BackgroundColor3 = Library.Settings[settingKey] and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(175, 175, 185)
         thumb.BorderSizePixel = 0
-        thumb.ZIndex = 77
+        thumb.ZIndex = 8
         thumb.Parent = switchTrack
         Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
 
@@ -1180,7 +1076,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         rowClickBtn.BackgroundTransparency = 1
         rowClickBtn.Text = ""
         rowClickBtn.AutoButtonColor = false
-        rowClickBtn.ZIndex = 75
+        rowClickBtn.ZIndex = 6
         rowClickBtn.Parent = row
         Library.AttachInteractiveEffects(rowClickBtn, rowRim)
 
@@ -1231,21 +1127,23 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     end)
     createSettingRow("Resource Saver (AFK/Bg)", "ResourceSaver")
 
-    -- UI Scale Slider (100% - 200%) inside Settings
+    -- Right Column: Window Scale Slider (100% - 200%)
     do
         local scShadow = Instance.new("Frame")
-        scShadow.Size = UDim2.new(1, -8, 0, 56)
+        scShadow.Size = UDim2.new(1, 0, 0, 56)
+        scShadow.Position = UDim2.fromOffset(0, 0)
         scShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
         scShadow.BorderSizePixel = 0
-        scShadow.ZIndex = 73
-        scShadow.Parent = settingsScroll
+        scShadow.ZIndex = 4
+        scShadow.Parent = settingsRight
         Instance.new("UICorner", scShadow).CornerRadius = UDim.new(0, 12)
 
         local scRim = Instance.new("Frame")
         scRim.Size = UDim2.new(1, 0, 0, 53)
+        scRim.Position = UDim2.fromOffset(0, 0)
         scRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
         scRim.BorderSizePixel = 0
-        scRim.ZIndex = 74
+        scRim.ZIndex = 5
         scRim.Parent = scShadow
         Instance.new("UICorner", scRim).CornerRadius = UDim.new(0, 12)
         local scStroke = Instance.new("UIStroke", scRim)
@@ -1257,7 +1155,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         scRow.Position = UDim2.fromOffset(2, 2)
         scRow.BackgroundColor3 = Color3.fromRGB(44, 14, 70)
         scRow.BorderSizePixel = 0
-        scRow.ZIndex = 75
+        scRow.ZIndex = 6
         scRow.Parent = scRim
         Instance.new("UICorner", scRow).CornerRadius = UDim.new(0, 10)
 
@@ -1271,7 +1169,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         scLbl.Text = string.format("Window Scale: %d%%", curScalePct)
         scLbl.TextColor3 = Color3.fromRGB(255, 225, 95)
         scLbl.TextXAlignment = Enum.TextXAlignment.Left
-        scLbl.ZIndex = 76
+        scLbl.ZIndex = 7
         scLbl.Parent = scRow
         local scls = Instance.new("UIStroke", scLbl)
         scls.Thickness = 2
@@ -1282,7 +1180,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         trk.Position = UDim2.fromOffset(10, 30)
         trk.BackgroundColor3 = Color3.fromRGB(26, 8, 42)
         trk.BorderSizePixel = 0
-        trk.ZIndex = 76
+        trk.ZIndex = 7
         trk.Parent = scRow
         Instance.new("UICorner", trk).CornerRadius = UDim.new(1, 0)
         local trks = Instance.new("UIStroke", trk)
@@ -1293,7 +1191,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         fill.Size = UDim2.new((curScalePct - 100) / 100, 0, 1, 0)
         fill.BackgroundColor3 = Color3.fromRGB(115, 245, 85)
         fill.BorderSizePixel = 0
-        fill.ZIndex = 77
+        fill.ZIndex = 8
         fill.Parent = trk
         Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
@@ -1303,7 +1201,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         knb.Position = UDim2.new((curScalePct - 100) / 100, 0, 0.5, 0)
         knb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         knb.BorderSizePixel = 0
-        knb.ZIndex = 78
+        knb.ZIndex = 9
         knb.Parent = trk
         Instance.new("UICorner", knb).CornerRadius = UDim.new(1, 0)
         local knbs = Instance.new("UIStroke", knb)
@@ -1315,7 +1213,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         hit.Position = UDim2.fromOffset(-5, -6)
         hit.BackgroundTransparency = 1
         hit.Text = ""
-        hit.ZIndex = 79
+        hit.ZIndex = 10
         hit.Parent = trk
 
         local scDrag = false
@@ -1357,13 +1255,14 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         end)
     end
 
-    -- Row สำหรับกรอก Discord Webhook URL
+    -- Right Column: Discord Webhook URL
     local whShadow = Instance.new("Frame")
-    whShadow.Size = UDim2.new(1, -8, 0, 48)
+    whShadow.Size = UDim2.new(1, 0, 0, 48)
+    whShadow.Position = UDim2.fromOffset(0, 64)
     whShadow.BackgroundColor3 = Color3.fromRGB(16, 3, 26)
     whShadow.BorderSizePixel = 0
-    whShadow.ZIndex = 73
-    whShadow.Parent = settingsScroll
+    whShadow.ZIndex = 4
+    whShadow.Parent = settingsRight
     Instance.new("UICorner", whShadow).CornerRadius = UDim.new(0, 12)
 
     local whRim = Instance.new("Frame")
@@ -1371,7 +1270,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     whRim.Position = UDim2.fromOffset(0, 0)
     whRim.BackgroundColor3 = Color3.fromRGB(98, 52, 148)
     whRim.BorderSizePixel = 0
-    whRim.ZIndex = 74
+    whRim.ZIndex = 5
     whRim.Parent = whShadow
     Instance.new("UICorner", whRim).CornerRadius = UDim.new(0, 12)
     local whrs = Instance.new("UIStroke")
@@ -1384,7 +1283,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     whRow.Position = UDim2.fromOffset(2, 2)
     whRow.BackgroundColor3 = Color3.fromRGB(44, 14, 70)
     whRow.BorderSizePixel = 0
-    whRow.ZIndex = 75
+    whRow.ZIndex = 6
     whRow.Parent = whRim
     Instance.new("UICorner", whRow).CornerRadius = UDim.new(0, 10)
 
@@ -1400,7 +1299,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
     whInput.Font = Enum.Font.FredokaOne
     whInput.ClearTextOnFocus = false
     whInput.BorderSizePixel = 0
-    whInput.ZIndex = 76
+    whInput.ZIndex = 7
     whInput.Parent = whRow
     Instance.new("UICorner", whInput).CornerRadius = UDim.new(0, 8)
     local whis = Instance.new("UIStroke")
@@ -1420,7 +1319,7 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         UserInputService.InputBegan:Connect(function()
             lastActive = os.clock()
         end)
-        while smOuter and smOuter.Parent do
+        while card and card.Parent do
             task.wait(10)
             if Library.Settings.ResourceSaver then
                 local isAfk = (os.clock() - lastActive > 600)
@@ -1433,14 +1332,32 @@ function Library.CreateWindow(config: {Title: string, Name: string, Size: UDim2?
         end
     end)
 
-    local function toggleSettings()
-        local isOpen = not smOuter.Visible
-        smOuter.Visible = isOpen
-        settingDim.Visible = isOpen
+    local function setSettingsOpen(open: boolean)
+        settingsPage.Visible = open
+        if self._tabs and #self._tabs > 0 then
+            for _, tab in ipairs(self._tabs) do
+                local isSel = (not open) and (tab == self._activeTab)
+                tab.Page.Visible = isSel
+                if tab._setSelectedVisual then
+                    tab._setSelectedVisual(isSel)
+                end
+            end
+        elseif self._defaultTrays then
+            for _, tray in ipairs(self._defaultTrays) do
+                tray.Visible = not open
+            end
+        end
     end
 
-    settingsBtn.Activated:Connect(toggleSettings)
-    settingDim.Activated:Connect(toggleSettings)
+    self._closeSettings = function()
+        if settingsPage.Visible then
+            setSettingsOpen(false)
+        end
+    end
+
+    settingsBtn.Activated:Connect(function()
+        setSettingsOpen(not settingsPage.Visible)
+    end)
 
     return self
 end
@@ -1462,6 +1379,9 @@ function Library:SelectTab(nameOrTab: any)
     end
     if not target then return end
 
+    if self._closeSettings then
+        self._closeSettings()
+    end
     self._activeTab = target
     for _, tab in ipairs(self._tabs) do
         local isSel = (tab == target)
