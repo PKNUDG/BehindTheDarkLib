@@ -427,7 +427,7 @@ do
 
         local rim = Instance.new("Frame")
         rim.Size = UDim2.new(1, 0, 0, 39)
-        rim.BackgroundColor3 = Color3.fromRGB(195, 150, 250)
+        rim.BackgroundColor3 = getVal() and Color3.fromRGB(70, 235, 115) or Color3.fromRGB(235, 65, 85)
         rim.BorderSizePixel = 0
         rim.ZIndex = 7
         rim.Parent = shadow
@@ -440,7 +440,7 @@ do
         local body = Instance.new("TextButton")
         body.Size = UDim2.new(1, -4, 1, -4)
         body.Position = UDim2.fromOffset(2, 2)
-        body.BackgroundColor3 = Color3.fromRGB(54, 18, 86)
+        body.BackgroundColor3 = getVal() and Color3.fromRGB(92, 50, 145) or Color3.fromRGB(54, 20, 88)
         body.Text = ""
         body.AutoButtonColor = false
         body.BorderSizePixel = 0
@@ -449,31 +449,26 @@ do
         Instance.new("UICorner", body).CornerRadius = UDim.new(0, 10)
 
         local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -36, 1, 0)
-        lbl.Position = UDim2.fromOffset(8, 0)
+        lbl.Size = UDim2.new(1, -10, 1, 0)
+        lbl.Position = UDim2.fromOffset(5, 0)
         lbl.BackgroundTransparency = 1
         lbl.Text = text
-        lbl.TextColor3 = Color3.fromRGB(240, 230, 255)
-        lbl.TextSize = 11.5
+        lbl.TextColor3 = getVal() and Color3.fromRGB(180, 255, 115) or Color3.fromRGB(255, 215, 220)
+        lbl.TextSize = 12
         lbl.Font = Enum.Font.FredokaOne
-        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.TextXAlignment = Enum.TextXAlignment.Center
         lbl.ZIndex = 9
         lbl.Parent = body
 
-        local pill = Instance.new("Frame")
-        pill.Size = UDim2.fromOffset(22, 14)
-        pill.Position = UDim2.new(1, -28, 0.5, -7)
-        pill.BackgroundColor3 = getVal() and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(165, 165, 175)
-        pill.BorderSizePixel = 0
-        pill.ZIndex = 9
-        pill.Parent = body
-        Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
-
         local function refresh()
             local on = getVal()
-            TweenService:Create(pill, TweenInfo.new(0.15), {
-                BackgroundColor3 = on and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(165, 165, 175),
+            TweenService:Create(rim, TweenInfo.new(0.15), {
+                BackgroundColor3 = on and Color3.fromRGB(70, 235, 115) or Color3.fromRGB(235, 65, 85),
             }):Play()
+            TweenService:Create(body, TweenInfo.new(0.15), {
+                BackgroundColor3 = on and Color3.fromRGB(92, 50, 145) or Color3.fromRGB(54, 20, 88),
+            }):Play()
+            lbl.TextColor3 = on and Color3.fromRGB(180, 255, 115) or Color3.fromRGB(255, 215, 220)
         end
 
         body.Activated:Connect(function()

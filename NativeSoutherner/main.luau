@@ -236,7 +236,7 @@ do
 
 		local rim = Instance.new("Frame")
 		rim.Size = UDim2.new(1, 0, 0, 35)
-		rim.BackgroundColor3 = state and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(195, 150, 250)
+		rim.BackgroundColor3 = state and Color3.fromRGB(70, 235, 115) or Color3.fromRGB(235, 65, 85)
 		rim.BorderSizePixel = 0
 		rim.ZIndex = 6
 		rim.Parent = shadow
@@ -250,21 +250,22 @@ do
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.new(1, -6, 1, -5)
 		btn.Position = UDim2.fromOffset(3, 2)
-		btn.BackgroundColor3 = Color3.fromRGB(54, 18, 86)
+		btn.BackgroundColor3 = state and Color3.fromRGB(92, 50, 145) or Color3.fromRGB(54, 20, 88)
 		btn.BorderSizePixel = 0
 		btn.AutoButtonColor = false
 		btn.Font = Enum.Font.FredokaOne
 		btn.TextSize = 13
 		btn.Text = text
-		btn.TextColor3 = state and Color3.fromRGB(140, 255, 110) or Color3.fromRGB(185, 185, 200)
+		btn.TextColor3 = state and Color3.fromRGB(180, 255, 115) or Color3.fromRGB(255, 215, 220)
 		btn.ZIndex = 7
 		btn.Parent = rim
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
 
 		btn.Activated:Connect(function()
 			state = not state
-			rim.BackgroundColor3 = state and Color3.fromRGB(115, 245, 85) or Color3.fromRGB(195, 150, 250)
-			btn.TextColor3 = state and Color3.fromRGB(140, 255, 110) or Color3.fromRGB(185, 185, 200)
+			rim.BackgroundColor3 = state and Color3.fromRGB(70, 235, 115) or Color3.fromRGB(235, 65, 85)
+			btn.BackgroundColor3 = state and Color3.fromRGB(92, 50, 145) or Color3.fromRGB(54, 20, 88)
+			btn.TextColor3 = state and Color3.fromRGB(180, 255, 115) or Color3.fromRGB(255, 215, 220)
 			callback(state)
 		end)
 	end
